@@ -6,6 +6,7 @@
 #include "wallpaper.h"
 #include "config.h"
 #include "render.h"
+#include "theme_css.h"
 
 typedef struct {
     NocoConfig cfg;
@@ -90,9 +91,9 @@ static void refresh_ws_buttons(Panel *p) {
     for (int i = 0; i < 9; i++) {
         GtkStyleContext *ctx = gtk_widget_get_style_context(p->ws_buttons[i]);
         if (i == p->active_workspace) {
-            gtk_style_context_add_class(ctx, "ws-active");
+            gtk_style_context_add_class(ctx, "noco-active");
         } else {
-            gtk_style_context_remove_class(ctx, "ws-active");
+            gtk_style_context_remove_class(ctx, "noco-active");
         }
     }
 }
@@ -261,7 +262,7 @@ static void refresh_tasks(Panel *p) {
         gtk_container_add(GTK_CONTAINER(btn), label);
 
         GtkStyleContext *ctx = gtk_widget_get_style_context(btn);
-        if (w == active && !hidden) gtk_style_context_add_class(ctx, "task-active");
+        if (w == active && !hidden) gtk_style_context_add_class(ctx, "noco-active");
         if (hidden) gtk_style_context_add_class(ctx, "task-hidden");
 
         g_object_set_data(G_OBJECT(btn), "task-window", (gpointer)(intptr_t)w);
@@ -327,9 +328,9 @@ static void build_workspace_switcher(Panel *p) {
     }
 }
 
-static void apply_css(void) {
-    GtkCssProvider *provider = gtk_css_provider_new();
-    const char *css =
+static void apply_css(const NocoConfig *cfg) {
+    char *base = noco_generate_base_css(cfg);
+    char *extra = g_strdup_printf(
         "#ws-button {"
         "  background: transparent;"
         "  border: none;"
@@ -337,54 +338,39 @@ static void apply_css(void) {
         "  min-width: 20px;"
         "  min-height: 20px;"
         "  padding: 0;"
-        "  border-radius: 5px;"
+        "  border-radius: %dpx;"
         "  font-size: 11px;"
-        "}"
-        "#ws-button.ws-active {"
-        "  background: rgba(255,255,255,0.16);"
-        "  color: rgba(255,255,255,0.95);"
         "}"
         "#clock-label {"
         "  color: rgba(255,255,255,0.85);"
         "  font-weight: 600;"
+        "  font-size: 13px;"
         "}"
-        "#start-button {"
-        "  background: rgba(94,158,255,0.85);"
-        "  color: white;"
-        "  border: none;"
-        "  border-radius: 8px;"
-        "  font-weight: 700;"
-        "  padding: 4px 14px;"
-        "}"
-        "#start-button:hover { background: rgba(120,175,255,0.95); }"
-        "#task-button {"
-        "  background: rgba(255,255,255,0.06);"
-        "  border: none;"
-        "  color: rgba(255,255,255,0.85);"
-        "  border-radius: 6px;"
-        "  padding: 4px 10px;"
-        "  min-width: 90px;"
-        "}"
-        "#task-button.task-active {"
-        "  background: rgba(255,255,255,0.20);"
-        "  color: white;"
-        "}"
-        "#task-button.task-hidden { color: rgba(255,255,255,0.45); }"
-        "#task-button:hover { background: rgba(255,255,255,0.14); }";
-    gtk_css_provider_load_from_data(provider, css, -1, NULL);
+        "#task-button { min-width: 90px; }"
+        "#task-button.task-hidden { color: rgba(255,255,255,0.4); }",
+        cfg->small_radius
+    );
+    char *full = g_strconcat(base, extra, NULL);
+
+    GtkCssProvider *provider = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(provider, full, -1, NULL);
     gtk_style_context_add_provider_for_screen(
         gdk_screen_get_default(), GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(provider);
+
+    g_free(base);
+    g_free(extra);
+    g_free(full);
 }
 
 int main(int argc, char **argv) {
     gtk_init(&argc, &argv);
-    apply_css();
 
     Panel p;
     memset(&p, 0, sizeof(p));
     noco_config_load(&p.cfg);
+    apply_css(&p.cfg);
 
     p.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_decorated(GTK_WINDOW(p.window), FALSE);
@@ -424,6 +410,7 @@ int main(int argc, char **argv) {
 
     p.start_btn = gtk_button_new_with_label("Menu");
     gtk_widget_set_name(p.start_btn, "start-button");
+    gtk_style_context_add_class(gtk_widget_get_style_context(p.start_btn), "noco-accent");
     gtk_widget_set_valign(p.start_btn, GTK_ALIGN_CENTER);
     g_signal_connect(p.start_btn, "clicked", G_CALLBACK(on_start_clicked), &p);
     gtk_box_pack_start(GTK_BOX(hbox), p.start_btn, FALSE, FALSE, 0);

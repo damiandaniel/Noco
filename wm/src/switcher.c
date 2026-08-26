@@ -9,6 +9,7 @@
 #include "wm.h"
 #include "render.h"
 #include "wallpaper.h"
+#include "shape.h"
 
 #define CARD_W 180
 #define CARD_H 140
@@ -161,6 +162,8 @@ void switcher_begin(WmState *wm, int forward) {
         CWOverrideRedirect | CWBackPixel | CWEventMask, &attr);
 
     XMapRaised(wm->dpy, wm->switcher_win);
+    noco_apply_rounded_shape(wm->dpy, wm->switcher_win, width, height,
+        wm->cfg.corner_radius, NOCO_CORNER_ALL);
     XSync(wm->dpy, False);
 
     compute_mod_keycodes(wm);

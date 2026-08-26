@@ -12,9 +12,10 @@ static void set_defaults(NocoConfig *cfg) {
     cfg->focus_color = 0x5e9eff;
 
     cfg->titlebar_height = 28;
-    cfg->frame_margin = 5;
+    cfg->frame_margin = 8;
     cfg->titlebar_text_color = 0xf0f0f0;
     cfg->titlebar_button_hover_color = 0xffffff;
+    cfg->small_radius = 6;
 
     cfg->panel_height = 42;
     cfg->corner_radius = 10;
@@ -121,6 +122,10 @@ void noco_config_load(NocoConfig *cfg) {
 
     int fm = g_key_file_get_integer(kf, "theme", "frame_margin", &e);
     if (!e) cfg->frame_margin = fm;
+    g_clear_error(&e);
+
+    int sr = g_key_file_get_integer(kf, "theme", "small_radius", &e);
+    if (!e) cfg->small_radius = sr;
     g_clear_error(&e);
 
     char *ttc = g_key_file_get_string(kf, "theme", "titlebar_text_color", &e);

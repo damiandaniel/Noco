@@ -68,6 +68,8 @@ typedef struct {
     int drag_orig_x, drag_orig_y, drag_orig_w, drag_orig_h;
     Time last_titlebar_click_time;
     Client *last_titlebar_click_client;
+    Cursor cursor_move;
+    Cursor cursor_resize;
 
     Atom wm_delete_window;
     Atom wm_protocols;

@@ -17,6 +17,7 @@ typedef struct {
     int frame_margin;
     unsigned long titlebar_text_color;
     unsigned long titlebar_button_hover_color;
+    int small_radius;
 
     int panel_height;
     int corner_radius;

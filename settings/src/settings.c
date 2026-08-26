@@ -6,6 +6,8 @@
 #include "wallpaper.h"
 #include "config.h"
 #include "render.h"
+#include "shape.h"
+#include "theme_css.h"
 
 typedef struct {
     NocoConfig cfg;
@@ -193,6 +195,7 @@ static GtkWidget *labeled_row(GtkWidget *grid, int row, const char *label, GtkWi
     GtkWidget *l = gtk_label_new(label);
     gtk_widget_set_halign(l, GTK_ALIGN_START);
     gtk_widget_set_name(l, "field-label");
+    gtk_style_context_add_class(gtk_widget_get_style_context(l), "noco-text-secondary");
     gtk_grid_attach(GTK_GRID(grid), l, 0, row, 1, 1);
     gtk_widget_set_hexpand(widget, TRUE);
     gtk_grid_attach(GTK_GRID(grid), widget, 1, row, 1, 1);
@@ -208,6 +211,7 @@ static GtkWidget *make_spin(double min, double max, double step, int digits) {
 static GtkWidget *make_section_label(const char *text) {
     GtkWidget *l = gtk_label_new(text);
     gtk_widget_set_name(l, "section-label");
+    gtk_style_context_add_class(gtk_widget_get_style_context(l), "noco-heading");
     gtk_widget_set_halign(l, GTK_ALIGN_START);
     gtk_widget_set_margin_top(l, 14);
     gtk_widget_set_margin_bottom(l, 4);
@@ -231,33 +235,32 @@ static gboolean on_key_press(GtkWidget *widget, GdkEventKey *event, gpointer dat
     return FALSE;
 }
 
-static void apply_css(void) {
-    GtkCssProvider *provider = gtk_css_provider_new();
-    const char *css =
-        "#section-label { color: rgba(255,255,255,0.95); font-weight: 700; font-size: 13px; }"
-        "#field-label { color: rgba(255,255,255,0.75); font-size: 12px; }"
+static void apply_css(const NocoConfig *cfg) {
+    char *base = noco_generate_base_css(cfg);
+    char *extra = g_strdup(
         "#status-label { color: rgba(255,255,255,0.6); font-size: 11px; }"
-        "entry, spinbutton { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.95); "
-        "  border: none; border-radius: 6px; }"
-        "combobox button { background: rgba(255,255,255,0.08); border-radius: 6px; }"
-        "#save-btn { background: rgba(94,158,255,0.85); color: white; border-radius: 8px; "
-        "  font-weight: 600; padding: 6px 16px; border: none; }"
-        "#reset-btn { background: rgba(255,255,255,0.10); color: rgba(255,255,255,0.9); "
-        "  border-radius: 8px; padding: 6px 16px; border: none; }";
-    gtk_css_provider_load_from_data(provider, css, -1, NULL);
+    );
+    char *full = g_strconcat(base, extra, NULL);
+
+    GtkCssProvider *provider = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(provider, full, -1, NULL);
     gtk_style_context_add_provider_for_screen(
         gdk_screen_get_default(), GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(provider);
+
+    g_free(base);
+    g_free(extra);
+    g_free(full);
 }
 
 int main(int argc, char **argv) {
     gtk_init(&argc, &argv);
-    apply_css();
 
     SettingsApp a;
     memset(&a, 0, sizeof(a));
     noco_config_load(&a.cfg);
+    apply_css(&a.cfg);
 
     a.win_w = 480;
     a.win_h = 620;
@@ -396,6 +399,7 @@ int main(int argc, char **argv) {
 
     GtkWidget *save_btn = gtk_button_new_with_label("Save");
     gtk_widget_set_name(save_btn, "save-btn");
+    gtk_style_context_add_class(gtk_widget_get_style_context(save_btn), "noco-accent");
     g_signal_connect(save_btn, "clicked", G_CALLBACK(on_save_clicked), &a);
 
     gtk_box_pack_start(GTK_BOX(btn_row), a.status_label, TRUE, TRUE, 0);
@@ -414,6 +418,8 @@ int main(int argc, char **argv) {
     a.dpy = gdk_x11_get_default_xdisplay();
     a.root = gdk_x11_get_default_root_xwindow();
     wallpaper_cache_init(&a.wc, a.dpy, a.root);
+    noco_apply_rounded_shape(a.dpy, gdk_x11_window_get_xid(gtk_widget_get_window(a.window)),
+        a.win_w, a.win_h, a.cfg.corner_radius, NOCO_CORNER_ALL);
 
     gtk_widget_show_all(a.window);
 

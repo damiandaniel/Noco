@@ -5,6 +5,8 @@
 #include "wallpaper.h"
 #include "config.h"
 #include "render.h"
+#include "shape.h"
+#include "theme_css.h"
 
 typedef struct {
     guint32 id;
@@ -167,12 +169,14 @@ static NotifPopup *create_popup(NotifyDaemon *d, guint32 id, const char *app_nam
 
     GtkWidget *title_label = gtk_label_new(summary && *summary ? summary : app_name);
     gtk_widget_set_name(title_label, "notif-title");
+    gtk_style_context_add_class(gtk_widget_get_style_context(title_label), "noco-heading");
     gtk_widget_set_halign(title_label, GTK_ALIGN_START);
     gtk_label_set_line_wrap(GTK_LABEL(title_label), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(title_label), 32);
 
     GtkWidget *body_label = gtk_label_new(body);
     gtk_widget_set_name(body_label, "notif-body");
+    gtk_style_context_add_class(gtk_widget_get_style_context(body_label), "noco-text-secondary");
     gtk_widget_set_halign(body_label, GTK_ALIGN_START);
     gtk_label_set_line_wrap(GTK_LABEL(body_label), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(body_label), 32);
@@ -199,6 +203,8 @@ static NotifPopup *create_popup(NotifyDaemon *d, guint32 id, const char *app_nam
     gtk_widget_get_preferred_size(p->window, NULL, &req);
     p->h = req.height > 0 ? req.height : 64;
     gtk_widget_set_size_request(p->window, p->w, p->h);
+    noco_apply_rounded_shape(d->dpy, gdk_x11_window_get_xid(gtk_widget_get_window(p->window)),
+        p->w, p->h, d->cfg.corner_radius, NOCO_CORNER_ALL);
 
     if (timeout_ms > 0) {
         p->timeout_source = g_timeout_add(timeout_ms, on_popup_timeout, p);
@@ -271,25 +277,24 @@ static void on_name_lost(GDBusConnection *conn, const gchar *name, gpointer user
     g_printerr("noco-notifyd: could not own %s, another notification daemon running?\n", name);
 }
 
-static void apply_css(void) {
+static void apply_css(const NocoConfig *cfg) {
+    char *base = noco_generate_base_css(cfg);
     GtkCssProvider *provider = gtk_css_provider_new();
-    const char *css =
-        "#notif-title { color: rgba(255,255,255,0.95); font-weight: 600; font-size: 13px; }"
-        "#notif-body { color: rgba(255,255,255,0.75); font-size: 12px; }";
-    gtk_css_provider_load_from_data(provider, css, -1, NULL);
+    gtk_css_provider_load_from_data(provider, base, -1, NULL);
     gtk_style_context_add_provider_for_screen(
         gdk_screen_get_default(), GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(provider);
+    g_free(base);
 }
 
 int main(int argc, char **argv) {
     gtk_init(&argc, &argv);
-    apply_css();
 
     NotifyDaemon d;
     memset(&d, 0, sizeof(d));
     noco_config_load(&d.cfg);
+    apply_css(&d.cfg);
     d.next_id = 1;
 
     gtk_widget_realize(gtk_invisible_new());

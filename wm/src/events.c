@@ -209,7 +209,7 @@ void handle_button_press(WmState *wm, XButtonEvent *ev) {
             wm->drag_orig_h = c->h;
             XGrabPointer(wm->dpy, c->frame, True,
                 ButtonReleaseMask | PointerMotionMask,
-                GrabModeAsync, GrabModeAsync, None, None, CurrentTime);
+                GrabModeAsync, GrabModeAsync, None, wm->cursor_move, CurrentTime);
             return;
         }
 
@@ -226,7 +226,7 @@ void handle_button_press(WmState *wm, XButtonEvent *ev) {
             wm->drag_orig_h = c->h;
             XGrabPointer(wm->dpy, c->frame, True,
                 ButtonReleaseMask | PointerMotionMask,
-                GrabModeAsync, GrabModeAsync, None, None, CurrentTime);
+                GrabModeAsync, GrabModeAsync, None, wm->cursor_resize, CurrentTime);
             return;
         }
         return;
@@ -256,7 +256,7 @@ void handle_button_press(WmState *wm, XButtonEvent *ev) {
     XGrabPointer(wm->dpy, c->frame, True,
         ButtonReleaseMask | PointerMotionMask,
         GrabModeAsync, GrabModeAsync, None,
-        None, CurrentTime);
+        wm->drag_mode == DRAG_MOVE ? wm->cursor_move : wm->cursor_resize, CurrentTime);
 }
 
 void handle_button_release(WmState *wm, XButtonEvent *ev) {

@@ -14,6 +14,9 @@ static void set_default_cursor(WmState *wm) {
     Cursor cursor = XCreateFontCursor(wm->dpy, XC_left_ptr);
     XDefineCursor(wm->dpy, wm->root, cursor);
     XFreeCursor(wm->dpy, cursor);
+
+    wm->cursor_move = XCreateFontCursor(wm->dpy, XC_fleur);
+    wm->cursor_resize = XCreateFontCursor(wm->dpy, XC_sizing);
 }
 
 static void set_default_wallpaper(WmState *wm) {
@@ -175,7 +178,7 @@ int main(void) {
                 break;
             case Expose:
                 switcher_handle_expose(wm, &ev.xexpose);
-                if (ev.xexpose.count == 0) {
+                if (ev.xexpose.count == 0 && !wm->drag_active) {
                     Client *ec = client_find_by_frame(wm, ev.xexpose.window);
                     if (ec) redraw_decorations(wm, ec);
                 }

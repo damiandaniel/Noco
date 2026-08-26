@@ -90,29 +90,22 @@ void redraw_decorations(WmState *wm, Client *c) {
         c->x, c->y, c->w, c->h,
         wm->cfg.corner_radius, NOCO_CORNER_ALL);
 
-    unsigned long accent = focused ? wm->cfg.focus_color : wm->cfg.border_color;
-    cairo_set_source_rgba(cr,
-        ((accent >> 16) & 0xFF) / 255.0,
-        ((accent >> 8) & 0xFF) / 255.0,
-        (accent & 0xFF) / 255.0,
-        focused ? 0.22 : 0.12);
-    noco_rounded_rect_path(cr, c->w, c->h, wm->cfg.corner_radius, NOCO_CORNER_ALL);
-    cairo_fill(cr);
-
-    if (focused) {
-        cairo_set_source_rgba(cr,
-            ((wm->cfg.focus_color >> 16) & 0xFF) / 255.0,
-            ((wm->cfg.focus_color >> 8) & 0xFF) / 255.0,
-            (wm->cfg.focus_color & 0xFF) / 255.0, 0.28);
-        cairo_rectangle(cr, 0, 0, c->w, wm->cfg.titlebar_height);
-        cairo_fill(cr);
-    } else {
-        cairo_set_source_rgba(cr, 0, 0, 0, 0.15);
+    if (!focused) {
+        cairo_set_source_rgba(cr, 0, 0, 0, 0.10);
         cairo_rectangle(cr, 0, 0, c->w, wm->cfg.titlebar_height);
         cairo_fill(cr);
     }
 
-    cairo_set_source_rgba(cr, 1, 1, 1, focused ? 0.10 : 0.05);
+    unsigned long accent = wm->cfg.focus_color;
+    cairo_set_source_rgba(cr,
+        ((accent >> 16) & 0xFF) / 255.0,
+        ((accent >> 8) & 0xFF) / 255.0,
+        (accent & 0xFF) / 255.0,
+        focused ? 0.9 : 0.0);
+    cairo_rectangle(cr, 0, wm->cfg.titlebar_height - 2, c->w, 2);
+    cairo_fill(cr);
+
+    cairo_set_source_rgba(cr, 1, 1, 1, focused ? wm->cfg.highlight_alpha * 2 : wm->cfg.highlight_alpha);
     cairo_rectangle(cr, 0, 0, c->w, 1);
     cairo_fill(cr);
 
@@ -146,7 +139,7 @@ void redraw_decorations(WmState *wm, Client *c) {
         } else {
             cairo_set_source_rgba(cr, 1, 1, 1, 0.10);
         }
-        noco_rounded_rect_path(cr, bw, bh, 5, NOCO_CORNER_ALL);
+        noco_rounded_rect_path(cr, bw, bh, wm->cfg.small_radius, NOCO_CORNER_ALL);
         cairo_fill(cr);
 
         draw_button_glyph(cr, types[i], bw / 2.0, bh / 2.0, 3.2);

@@ -6,6 +6,8 @@
 #include "wallpaper.h"
 #include "config.h"
 #include "render.h"
+#include "shape.h"
+#include "theme_css.h"
 
 #define MENU_WIDTH 460
 #define MENU_HEIGHT 520
@@ -138,6 +140,7 @@ static GtkWidget *build_app_row(GAppInfo *info) {
     GtkWidget *label = gtk_label_new(g_app_info_get_display_name(info));
     gtk_widget_set_halign(label, GTK_ALIGN_START);
     gtk_widget_set_name(label, "app-label");
+    gtk_style_context_add_class(gtk_widget_get_style_context(label), "noco-text-primary");
     gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
 
     gtk_box_pack_start(GTK_BOX(hbox), image, FALSE, FALSE, 0);
@@ -280,49 +283,34 @@ static void on_settings_clicked(GtkButton *btn, gpointer data) {
     gtk_main_quit();
 }
 
-static void apply_css(void) {
-    GtkCssProvider *provider = gtk_css_provider_new();
-    const char *css =
-        "#search-entry {"
-        "  background: rgba(255,255,255,0.09);"
-        "  border: none;"
-        "  border-radius: 8px;"
-        "  color: rgba(255,255,255,0.95);"
-        "  padding: 8px 12px;"
-        "  font-size: 14px;"
-        "}"
-        "#app-label { color: rgba(255,255,255,0.92); font-size: 13px; }"
-        "#category-label { color: rgba(255,255,255,0.85); font-size: 12px; }"
-        "list { background: transparent; }"
-        "row { background: transparent; border-radius: 6px; }"
-        "row:hover { background: rgba(255,255,255,0.08); }"
-        "row:selected { background: rgba(94,158,255,0.35); }"
-        "scrolledwindow, viewport { background: transparent; }"
+static void apply_css(const NocoConfig *cfg) {
+    char *base = noco_generate_base_css(cfg);
+    char *extra = g_strdup(
+        "#search-entry { font-size: 14px; }"
         "#sidebar { border-right: 1px solid rgba(255,255,255,0.08); }"
         "#bottom-bar { border-top: 1px solid rgba(255,255,255,0.08); }"
-        "#bottom-bar button {"
-        "  background: rgba(255,255,255,0.07);"
-        "  color: rgba(255,255,255,0.85);"
-        "  border: none;"
-        "  border-radius: 6px;"
-        "  padding: 5px 12px;"
-        "  font-size: 12px;"
-        "}"
-        "#bottom-bar button:hover { background: rgba(255,255,255,0.14); }";
-    gtk_css_provider_load_from_data(provider, css, -1, NULL);
+    );
+    char *full = g_strconcat(base, extra, NULL);
+
+    GtkCssProvider *provider = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(provider, full, -1, NULL);
     gtk_style_context_add_provider_for_screen(
         gdk_screen_get_default(), GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(provider);
+
+    g_free(base);
+    g_free(extra);
+    g_free(full);
 }
 
 int main(int argc, char **argv) {
     gtk_init(&argc, &argv);
-    apply_css();
 
     Launcher l;
     memset(&l, 0, sizeof(l));
     noco_config_load(&l.cfg);
+    apply_css(&l.cfg);
     l.all_apps = g_app_info_get_all();
     build_categories(&l);
 
@@ -388,6 +376,7 @@ int main(int argc, char **argv) {
         GtkWidget *row = gtk_list_box_row_new();
         GtkWidget *label = gtk_label_new(cat->bucket);
         gtk_widget_set_name(label, "category-label");
+        gtk_style_context_add_class(gtk_widget_get_style_context(label), "noco-text-secondary");
         gtk_widget_set_halign(label, GTK_ALIGN_START);
         gtk_widget_set_margin_start(label, 10);
         gtk_widget_set_margin_top(label, 6);
@@ -444,6 +433,8 @@ int main(int argc, char **argv) {
     l.dpy = gdk_x11_get_default_xdisplay();
     l.root = gdk_x11_get_default_root_xwindow();
     wallpaper_cache_init(&l.wc, l.dpy, l.root);
+    noco_apply_rounded_shape(l.dpy, gdk_x11_window_get_xid(gtk_widget_get_window(l.window)),
+        l.win_w, l.win_h, l.cfg.corner_radius, NOCO_CORNER_ALL);
 
     gtk_widget_show_all(l.window);
     gtk_widget_grab_focus(l.entry);

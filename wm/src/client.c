@@ -2,6 +2,7 @@
 #include <string.h>
 #include <X11/Xatom.h>
 #include "wm.h"
+#include "shape.h"
 
 Client *client_find(WmState *wm, Window w) {
     for (Client *c = wm->clients; c; c = c->next)
@@ -71,6 +72,8 @@ Client *client_create(WmState *wm, Window w) {
     thumbnail_path_for(c->win, c->thumb_path, sizeof(c->thumb_path));
     c->has_thumb = 0;
 
+    noco_apply_rounded_shape(wm->dpy, c->frame, c->w, c->h,
+        wm->cfg.corner_radius, NOCO_CORNER_ALL);
     redraw_decorations(wm, c);
 
     return c;
@@ -157,6 +160,8 @@ void client_move_resize(WmState *wm, Client *c, int x, int y, int w, int h) {
     content_geometry(wm, c, &cx, &cy, &cw, &ch);
     XMoveResizeWindow(wm->dpy, c->win, cx, cy, cw, ch);
 
+    noco_apply_rounded_shape(wm->dpy, c->frame, c->w, c->h,
+        wm->cfg.corner_radius, NOCO_CORNER_ALL);
     redraw_decorations(wm, c);
 }
 
