@@ -4,9 +4,10 @@ set -e
 PREFIX="${PREFIX:-/usr/local}"
 BINDIR="$PREFIX/bin"
 XSESSIONS="/usr/share/xsessions"
+APPSDIR="$PREFIX/share/applications"
 
 echo "Building all components..."
-for d in wm panel launcher notifyd appearance showcase; do
+for d in wm panel launcher notifyd appearance screenshot; do
     make -C "$d" clean
     make -C "$d"
 done
@@ -17,8 +18,11 @@ install -Dm755 panel/noco-panel "$BINDIR/noco-panel"
 install -Dm755 launcher/noco-launcher "$BINDIR/noco-launcher"
 install -Dm755 notifyd/noco-notifyd "$BINDIR/noco-notifyd"
 install -Dm755 appearance/noco-appearance "$BINDIR/noco-appearance"
-install -Dm755 showcase/noco-showcase "$BINDIR/noco-showcase"
+install -Dm755 screenshot/noco-screenshot "$BINDIR/noco-screenshot"
 install -Dm755 session/noco-session "$BINDIR/noco-session"
+
+echo "Installing app menu entry for the screenshot tool..."
+install -Dm644 screenshot/noco-screenshot.desktop "$APPSDIR/noco-screenshot.desktop"
 
 if [ -d "$XSESSIONS" ] || [ -w "$(dirname $XSESSIONS)" ]; then
     echo "Installing X session entry..."

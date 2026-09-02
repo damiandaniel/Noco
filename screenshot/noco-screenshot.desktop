@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Screenshot
+Comment=Capture the full screen, a window, or a selected area
+Exec=noco-screenshot
+Type=Application
+Categories=Graphics;Utility;
+Terminal=false
