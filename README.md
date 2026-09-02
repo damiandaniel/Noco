@@ -22,6 +22,7 @@ Noco is a full small desktop, not only a window manager. It comes with:
 - `shell/` - shared code used by the other pieces: config loading, wallpaper sampling, drawing, window titles.
 - `session/` - session script and .desktop file so it shows up in a display manager.
 - `config/` - the default noco.conf.
+- `showcase/` - noco-showcase, a small tool that grabs real screenshots of a running session (idle desktop, menu open, a couple of demo windows). Not part of the session itself, just a way to get actual screenshots instead of mockups.
 
 ## Build
 
@@ -41,7 +42,18 @@ make -C panel
 make -C launcher
 make -C notifyd
 make -C appearance
+make -C showcase
 ```
+
+## Getting real screenshots
+
+There's a small tool for this, noco-showcase, instead of hand grabbing screenshots or faking them. Run it from inside an actual Noco session (a real one, or a nested one under Xephyr so it doesn't touch your main desktop):
+
+```bash
+noco-showcase ./my-screenshots
+```
+
+It grabs the idle desktop, opens a couple of demo terminal windows, opens the app menu through the same toggle the taskbar's Menu button uses, closes it again, and saves a PNG at each step using XGetImage, so what you get is a real capture of your actual build and theme, not a placeholder.
 
 ## Running it
 

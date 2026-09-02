@@ -6,7 +6,7 @@ BINDIR="$PREFIX/bin"
 XSESSIONS="/usr/share/xsessions"
 
 echo "Building all components..."
-for d in wm panel launcher notifyd appearance; do
+for d in wm panel launcher notifyd appearance showcase; do
     make -C "$d" clean
     make -C "$d"
 done
@@ -17,6 +17,7 @@ install -Dm755 panel/noco-panel "$BINDIR/noco-panel"
 install -Dm755 launcher/noco-launcher "$BINDIR/noco-launcher"
 install -Dm755 notifyd/noco-notifyd "$BINDIR/noco-notifyd"
 install -Dm755 appearance/noco-appearance "$BINDIR/noco-appearance"
+install -Dm755 showcase/noco-showcase "$BINDIR/noco-showcase"
 install -Dm755 session/noco-session "$BINDIR/noco-session"
 
 if [ -d "$XSESSIONS" ] || [ -w "$(dirname $XSESSIONS)" ]; then
