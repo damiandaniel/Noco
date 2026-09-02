@@ -36,6 +36,7 @@ typedef struct {
     int category_count;
     int power_armed;
     guint power_reset_source;
+    gboolean closing;
 } Launcher;
 
 static const char *bucket_for_xdg_category(const char *cat) {
@@ -312,9 +313,21 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
 static gboolean on_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer data) {
     (void)widget;
     (void)event;
-    (void)data;
+    Launcher *l = (Launcher *)data;
+    if (l->closing) return FALSE;
+    l->closing = TRUE;
     gtk_main_quit();
     return FALSE;
+}
+
+static gboolean on_delete_event(GtkWidget *widget, GdkEvent *event, gpointer data) {
+    (void)widget;
+    (void)event;
+    Launcher *l = (Launcher *)data;
+    if (l->closing) return TRUE;
+    l->closing = TRUE;
+    gtk_main_quit();
+    return TRUE;
 }
 
 static gboolean reset_power_button(gpointer data) {
@@ -501,6 +514,7 @@ int main(int argc, char **argv) {
 
     g_signal_connect(l.window, "key-press-event", G_CALLBACK(on_key_press), &l);
     g_signal_connect(l.window, "focus-out-event", G_CALLBACK(on_focus_out), &l);
+    g_signal_connect(l.window, "delete-event", G_CALLBACK(on_delete_event), &l);
     g_signal_connect(l.window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
 
     gtk_widget_realize(l.window);
@@ -524,7 +538,11 @@ int main(int argc, char **argv) {
 
     gtk_main();
 
+    /* Clear the singleton marker up front so a Menu click that arrives
+     * while we're still tearing down spawns a fresh instance instead of
+     * trying to close a window that's already on its way out. */
     XDeleteProperty(l.dpy, l.root, singleton_atom);
+    XFlush(l.dpy);
     wallpaper_cache_free(&l.wc);
     g_list_free_full(l.all_apps, g_object_unref);
     return 0;

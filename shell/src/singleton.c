@@ -41,6 +41,13 @@ int noco_toggle_singleton(Display *dpy, Window root, const char *atom_name,
         return 1;
     }
 
+    /* The property pointed at a window that's already gone (closed via
+     * some other path, or mid-teardown). Clear the stale marker so we
+     * don't keep tripping this branch, then fall through and spawn. */
+    if (existing != None) {
+        XDeleteProperty(dpy, root, atom);
+    }
+
     pid_t pid = fork();
     if (pid == 0) {
         setsid();

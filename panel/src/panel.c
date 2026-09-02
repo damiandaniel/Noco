@@ -61,7 +61,7 @@ static void set_dock_hints(Panel *p) {
         strut_partial[11] = p->panel_w;
     }
 
-    XChangeProperty(p->dpy, p->root, XInternAtom(p->dpy, "_NET_WM_STRUT", False),
+    XChangeProperty(p->dpy, win, XInternAtom(p->dpy, "_NET_WM_STRUT", False),
         XA_CARDINAL, 32, PropModeReplace, (unsigned char *)strut, 4);
     XChangeProperty(p->dpy, win, p->net_wm_strut_partial, XA_CARDINAL, 32,
         PropModeReplace, (unsigned char *)strut_partial, 12);

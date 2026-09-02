@@ -1,56 +1,39 @@
 # Noco
 
-Noco is a lightweight Linux desktop environment built for X11, with no compositor and minimal dependencies. It looks and behaves like a classic desktop — title bars, a taskbar, a Start menu, mouse-driven window management — using window decorations, wallpaper sampling, cached snapshots, and theme rules instead of live compositing.
+Noco is a small desktop environment for X11. No compositor, just plain window management, and it still looks and feels like a normal desktop: title bars, a taskbar, a start menu, dragging windows around with the mouse.
 
-![Hero screenshot placeholder](docs/images/hero.png)
+## What it actually does well
 
-## What actually works well
+- Dragging and resizing windows is fast. When you drag a title bar it just draws a simple outline on screen and only moves the real window once you let go. No re-rendering the whole window over and over while you drag it.
+- Windows get a bit of glass/blur look on the frames, taskbar, launcher and notifications, each tuned a little different so the taskbar and launcher do not look identical to window frames.
+- The taskbar shows real running app icons pulled from each window, has a pinnable row of apps (right click in the menu to pin), and the start menu closes properly when you click it again instead of piling up windows.
+- You can grab a window edge a few pixels outside the visible border, so resizing does not need pixel perfect aim. Cursor changes shape when you are in the grab zone.
+- Ctrl+Alt+Left and Ctrl+Alt+Right switch workspaces, on top of clicking the numbers on the taskbar.
 
-- **Real, live input** — typing, clicking, and interacting inside actual applications (browsers, terminals, everything) works correctly. This sounds obvious for a window manager, but it's the single hardest thing to get right without a compositor, and it's solid now.
-- **Fast window dragging, genuinely faster than a compositor would allow.** Moving and resizing windows uses a classic fvwm/twm-style outline: while you drag, Noco draws a cheap XOR rectangle directly on the root window — no re-blurring, no re-tinting, no content resize, nothing — and only applies the real move/resize once, on release. A compositing WM has to re-composite the whole scene on every motion event; Noco does *zero* of that work during the drag. This is the actual point of going compositor-free: it's not almost as fast as compositing, it's structurally incapable of doing the expensive part at all.
-- **Aero-style glass**, tuned per surface — window frames, the taskbar, the launcher, and notifications each get their own tint/blur balance (the taskbar is intentionally more blurred and less tinted than window chrome; the launcher lighter still) rather than one setting forced everywhere.
-- **A taskbar that behaves like one** — running-window icons (decoded straight from each app's `_NET_WM_ICON`), a pinnable quick-launch row (right-click any app in the menu to pin/unpin), a Start menu that actually toggles closed on a second click instead of stacking duplicate windows, and a current-workspace indicator that matches the Start button's accent color exactly.
-- **Resize grab zones centered on the true window edge**, not tucked entirely inside it — a few pixels of genuinely invisible, still-clickable margin extend past the visible glass so grabbing an edge doesn't require pixel-perfect aim, with a directional cursor (left/right/bottom/corner) that changes on hover, before you even click.
-- **Ctrl+Alt+Left/Right** switches workspaces, in addition to clicking the taskbar's workspace numbers.
+## What it is
 
-![Desktop overview placeholder](docs/images/desktop-overview.png)
+Noco is a full small desktop, not only a window manager. It comes with:
 
-## Why Noco
-
-Noco is for people who want a desktop that feels modern, familiar, and polished without the cost of a compositor. It's built around the interactions people already know from Cinnamon, KDE, or Windows — title bars, a taskbar, a Start menu, drag-to-move, drag-to-resize — while staying small, hackable, and light on resources.
-
-## What Noco is
-
-Noco is a full desktop environment, not just a window manager. It includes decorated windows you move and resize with the mouse, a taskbar with a Start menu and a running-window list, a launcher, a notification daemon, an appearance editor, session integration, and shared shell components.
-
-## Components
-
-- `wm/` — `noco-wm`: reparenting X11 window manager with title bars, mouse move/resize, outline-drag, and window buttons
-- `panel/` — `noco-panel`: taskbar with Start menu, pinned apps, running-window list, workspace switcher, and clock
-- `launcher/` — `noco-launcher`: categorized app menu with pin/unpin, opened from the Start button
-- `notifyd/` — `noco-notifyd`: notification daemon with stacked popups
-- `appearance/` — `noco-appearance`: theme/appearance editor (glass, colors, radii, taskbar, notifications) with a live preview. Deliberately scoped to visual settings only, so it doesn't collide with a future general-purpose Settings app.
-- `shell/` — shared library for config loading, wallpaper sampling, rendering, window titles, and X Shape masking
-- `session/` — session script and `.desktop` entry
-- `config/` — default `noco.conf`
-
-## Screenshots
-
-![Workspace switching placeholder](docs/images/workspaces.png)
-![Task switcher placeholder](docs/images/task-switcher.png)
-![Appearance editor placeholder](docs/images/appearance.png)
+- `wm/` - noco-wm, the window manager itself. Handles title bars, moving/resizing with the mouse, workspaces.
+- `panel/` - noco-panel, the taskbar. Start button, pinned apps, running windows, workspace switcher, clock.
+- `launcher/` - noco-launcher, the app menu that opens from the start button. Search bar, categories, pin/unpin.
+- `notifyd/` - noco-notifyd, a small notification daemon, popups stack in a corner.
+- `appearance/` - noco-appearance, an editor for the glass/color/radius settings with a live preview. Only touches visual settings on purpose.
+- `shell/` - shared code used by the other pieces: config loading, wallpaper sampling, drawing, window titles.
+- `session/` - session script and .desktop file so it shows up in a display manager.
+- `config/` - the default noco.conf.
 
 ## Build
 
-Requires: `gcc`, `make`, `libx11-dev`, `libxrandr-dev`, `libxinerama-dev`, `libxext-dev`, `libgtk-3-dev`, `glib2.0-dev`.
+You need gcc, make, and dev packages for libx11, libxrandr, libxinerama, libxext, gtk3, and glib2.
 
 ```bash
 sudo ./install.sh
 ```
 
-This builds and installs all binaries to `/usr/local/bin`, installs an Xsession entry if `/usr/share/xsessions` is writable, and copies a default config to `~/.config/noco/noco.conf` if none exists.
+This builds everything, drops the binaries in /usr/local/bin, adds an Xsession entry if it can, and copies a default config to ~/.config/noco/noco.conf if you do not already have one.
 
-To build a single component:
+To build just one piece:
 
 ```bash
 make -C wm
@@ -60,109 +43,94 @@ make -C notifyd
 make -C appearance
 ```
 
-## A note on stale configs
+## Running it
 
-`~/.config/noco/noco.conf` is only created once and never overwritten automatically (so your customizations survive rebuilds). If you're pulling repeated updates from this project and colors/blur don't seem to change no matter what you edit in the shipped `config/noco.conf`, check whether your live config is actually stale -- `install.sh` backs up and replaces it on every install specifically to avoid this trap.
+Add this line to ~/.xinitrc:
 
-## Running
-
-Add this to `~/.xinitrc`:
-
-```.xinitrc
+```
 exec noco-session
 ```
 
-Or select **Noco** from your display manager's session list.
+Or just pick Noco from your display manager's session list.
 
-## Using Noco
+## Using it
 
-Everything below works with the mouse alone. Keyboard shortcuts exist as shortcuts, not requirements.
+Everything here works fine with just the mouse. The keyboard shortcuts are extra, not required.
 
-**Windows** — each window has a title bar with the title on the left and three buttons on the right (minimize, maximize, close):
+**Windows** - each one has a title bar, title on the left, three buttons on the right (minimize, maximize, close).
 
-- Drag the title bar to move a window (shown as a lightweight outline while dragging; the window itself updates once, when you release)
-- Double-click the title bar to maximize/restore
-- Drag any window edge or corner to resize — the grab zone extends slightly past the visible edge, and the cursor changes to a directional resize icon as soon as you're in range
-- Click the square button to maximize/restore, the dash button to minimize, the cross button to close
-- Click anywhere on a window to focus it (focus does not follow the mouse — only clicks change focus, like Windows/Cinnamon/KDE)
+- Drag the title bar to move the window. You get an outline while dragging, the window itself moves once you let go.
+- Double click the title bar to maximize or restore.
+- Drag an edge or corner to resize. The grab zone reaches a bit past the visible edge and the cursor changes when you are close enough.
+- Click anywhere on a window to focus it. Focus does not follow the mouse, only clicks change it.
 
-**Taskbar** — a bar docked to the bottom of the screen by default (configurable to the top):
+**Taskbar** - docked to the bottom by default, can be set to the top in the config.
 
-- **Menu** button on the left opens the app menu; click it again (or click elsewhere) to close it — it toggles rather than stacking new instances
-- Pinned apps appear as icon-only quick-launch buttons; pin/unpin an app by right-clicking it in the menu
-- The running-window section lists open windows on the current workspace with their icons; click a button to focus that window, click it again to minimize it
-- The workspace switcher shows numbered buttons for each virtual desktop, with the current one highlighted in the same accent color as the Menu button; click one to switch
-- The clock sits on the right
+- The Menu button on the left opens the app menu, click it again (or click elsewhere) to close it.
+- Pinned apps show as small icon buttons, right click an app in the menu to pin or unpin it.
+- Running windows on the current workspace show up with their icon, click to focus, click again to minimize.
+- The workspace switcher is a row of numbers, click one to jump there.
+- Clock sits on the right.
 
-**Menu** — opened from the Menu button (or `Mod+D`): a search bar, a category sidebar, and an app list. Right-click any app to pin or unpin it from the taskbar.
+**Menu** - opens from the Menu button or Mod+D. Has a search box, a sidebar of categories, and the app list. Right click an app to pin or unpin it.
 
-**Notifications** — appear as stacked popups in a screen corner (configurable); click one to dismiss it early, or wait for it to time out.
+**Notifications** - popups stack in a corner of the screen (position is configurable), click one to dismiss it early or just let it time out.
 
-## Keybindings (optional shortcuts)
+## Keybindings
 
-Default mod key: **Super**
+Default mod key is Super.
 
-- `Mod+Drag` — move window from anywhere (not just the title bar)
-- `Mod+Right Drag` — resize window from anywhere
-- `Mod+F` — toggle maximize
-- `Mod+M` — minimize
-- `Mod+Q` — close window
-- `Mod+Arrow Keys` — snap window to half/full screen
-- `Mod+1..9` — switch workspace
-- `Mod+Shift+1..9` — move focused window to workspace
-- `Ctrl+Alt+Left/Right` — switch to the previous/next workspace
-- `Mod+Tab` (hold Mod, tap Tab, release Mod) — task switcher with previews
-- `Mod+Shift+Tab` — reverse task switcher
-- `Mod+D` — app menu (toggles closed on repeat)
-- `Mod+Return` — terminal
+- `Mod+Drag` - move a window from anywhere, not just the title bar
+- `Mod+Right Drag` - resize from anywhere
+- `Mod+F` - toggle maximize
+- `Mod+M` - minimize
+- `Mod+Q` - close window
+- `Mod+Arrow keys` - snap window to a half or the full screen
+- `Mod+1..9` - switch workspace
+- `Mod+Shift+1..9` - move focused window to a workspace
+- `Ctrl+Alt+Left/Right` - previous/next workspace
+- `Mod+Tab` (hold Mod, tap Tab) - task switcher
+- `Mod+Shift+Tab` - task switcher, reverse
+- `Mod+D` - app menu
+- `Mod+Return` - open a terminal
 
 ## Configuration
 
-Edit `~/.config/noco/noco.conf` directly, or run `noco-appearance` for a live-previewed editor covering glass, colors, radii, taskbar, and notifications.
+Edit ~/.config/noco/noco.conf by hand, or run noco-appearance for a live-preview editor that covers glass, colors, radii, taskbar and notifications.
 
-If no user config exists, Noco falls back to:
+If there is no user config yet, Noco falls back to /etc/noco/noco.conf, then to built in defaults.
 
-1. `/etc/noco/noco.conf`
-2. built-in defaults
+Some keys worth knowing: frame_margin and resize_padding control the visible border versus the extra invisible grab area, panel_tint_alpha / panel_blur_downscale and launcher_tint_alpha are per surface glass settings, and pinned_apps is a semicolon separated list of .desktop IDs that gets managed automatically when you pin/unpin from the menu. Check config/noco.conf for the full list.
 
-Notable keys: `frame_margin`/`resize_padding` (visible border thickness vs. invisible extra grab tolerance), `panel_tint_alpha`/`panel_blur_downscale` and `launcher_tint_alpha` (per-surface glass overrides, independent of window chrome), `pinned_apps` (semicolon-separated `.desktop` IDs, managed automatically by the pin/unpin menu action). See `config/noco.conf` for all keys.
+You need to restart the affected part (noco-wm, noco-panel, noco-notifyd) for changes to take effect.
 
-Changes require restarting the affected component (`noco-wm`, `noco-panel`, `noco-notifyd`) to take effect.
+## How the glass effect works
 
-## How pseudo-transparency works
+Each piece (taskbar, launcher, notification popups, title bars) grabs the desktop wallpaper pixmap once and keeps it cached. When it draws, it samples the part of the wallpaper behind it, shrinks and grows it back to fake a blur, tints it, and clips it to a rounded rectangle using the X Shape extension so the corners are actually not there, not just painted over.
 
-Each shell surface — taskbar, launcher, notification popups, window title bars — grabs the desktop's root pixmap (`_XROOTPMAP_ID`) once and caches it as a full-screen cairo surface. On draw, it samples the relevant screen region from that cache, downsamples and re-upsamples it for a cheap blur, tints it, and clips to a rounded rectangle shaped with the X Shape extension (so corners are genuinely non-rectangular at the window level, not just painted that way).
-
-The cache is only re-captured when the wallpaper changes — never per-frame, never through live compositing. Interactive window movement goes a step further and skips this entirely: dragging draws a plain XOR outline instead of live-updating the glass, so the expensive sampling/blur work happens once per drag (on release), not dozens of times per second.
+The cache only gets redone when the wallpaper changes, not every frame. Dragging a window skips this whole thing and just draws a plain outline instead, so the expensive part only happens once per drag instead of many times a second.
 
 ## Known limitations
 
-- Window previews can go stale when windows are overlapped on the same workspace, since X11 without a compositor can't reliably read pixels hidden behind other windows.
-- No multi-monitor-aware panel/launcher placement yet — everything targets the primary monitor.
+- Window previews can go stale if windows overlap on the same workspace, since without a compositor there is no reliable way to read pixels hidden behind another window.
+- No proper multi-monitor placement for the panel or launcher yet, everything targets the primary monitor.
 - No lock screen yet.
-- Notification daemon currently has no persistent history and no action buttons.
-- Pinned taskbar entries always launch a fresh instance rather than focusing an already-running one of the same app.
+- The notification daemon has no history and no action buttons right now.
+- Pinned taskbar entries always launch a new instance instead of focusing one that is already running.
 
 ## Roadmap
 
 - Better multi-monitor support
 - Lock screen
-- Pinned-app / running-instance matching in the taskbar
-- Window preview refresh improvements
+- Matching pinned apps to already-running instances
+- Better window preview refresh
 - More theme options
 - Notification actions and history
-- Polished onboarding experience
 
 ## Contributing
 
-Bug reports, patches, themes, packaging help, and design feedback are welcome.
+Bug reports, patches, themes, packaging help and feedback are all welcome.
 
 ## License
 
-Add your license here.
-
-## Gallery
-
-![Gallery placeholder 1](docs/images/gallery-1.png)
-![Gallery placeholder 2](docs/images/gallery-2.png)
-![Gallery placeholder 3](docs/images/gallery-3.png)
+GPL-3.0. See LICENSE.
