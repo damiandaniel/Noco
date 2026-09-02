@@ -22,6 +22,7 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include "singleton.h"
 
