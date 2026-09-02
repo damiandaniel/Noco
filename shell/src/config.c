@@ -12,20 +12,28 @@ static void set_defaults(NocoConfig *cfg) {
     cfg->focus_color = 0x5e9eff;
 
     cfg->titlebar_height = 28;
-    cfg->frame_margin = 8;
+    cfg->frame_margin = 6;
     cfg->titlebar_text_color = 0xf0f0f0;
     cfg->titlebar_button_hover_color = 0xffffff;
     cfg->small_radius = 6;
+    cfg->gloss_alpha = 0.16;
+    cfg->resize_padding = 6;
+
+    cfg->panel_tint_alpha = 0.32;
+    cfg->panel_blur_downscale = 16;
+    cfg->launcher_tint_alpha = 0.42;
+
+    cfg->pinned_apps[0] = '\0';
 
     cfg->panel_height = 42;
     cfg->corner_radius = 10;
-    cfg->tint_r = 0.10;
-    cfg->tint_g = 0.10;
-    cfg->tint_b = 0.13;
-    cfg->tint_alpha = 0.55;
-    cfg->border_alpha = 0.12;
-    cfg->highlight_alpha = 0.06;
-    cfg->blur_downscale = 6;
+    cfg->tint_r = 0.05;
+    cfg->tint_g = 0.12;
+    cfg->tint_b = 0.24;
+    cfg->tint_alpha = 0.60;
+    cfg->border_alpha = 0.18;
+    cfg->highlight_alpha = 0.10;
+    cfg->blur_downscale = 10;
     cfg->panel_position = NOCO_PANEL_BOTTOM;
 
     cfg->workspace_count = 9;
@@ -128,6 +136,26 @@ void noco_config_load(NocoConfig *cfg) {
     if (!e) cfg->small_radius = sr;
     g_clear_error(&e);
 
+    double ga = g_key_file_get_double(kf, "theme", "gloss_alpha", &e);
+    if (!e) cfg->gloss_alpha = ga;
+    g_clear_error(&e);
+
+    int rp = g_key_file_get_integer(kf, "theme", "resize_padding", &e);
+    if (!e) cfg->resize_padding = rp;
+    g_clear_error(&e);
+
+    double pta = g_key_file_get_double(kf, "theme", "panel_tint_alpha", &e);
+    if (!e) cfg->panel_tint_alpha = pta;
+    g_clear_error(&e);
+
+    int pbd = g_key_file_get_integer(kf, "theme", "panel_blur_downscale", &e);
+    if (!e) cfg->panel_blur_downscale = pbd;
+    g_clear_error(&e);
+
+    double lta = g_key_file_get_double(kf, "theme", "launcher_tint_alpha", &e);
+    if (!e) cfg->launcher_tint_alpha = lta;
+    g_clear_error(&e);
+
     char *ttc = g_key_file_get_string(kf, "theme", "titlebar_text_color", &e);
     if (ttc) { cfg->titlebar_text_color = parse_color(ttc, cfg->titlebar_text_color); g_free(ttc); }
     g_clear_error(&e);
@@ -226,6 +254,29 @@ void noco_config_load(NocoConfig *cfg) {
         g_free(power_cmd);
     }
     g_clear_error(&e);
+
+    char *pinned = g_key_file_get_string(kf, "taskbar", "pinned_apps", &e);
+    if (pinned) {
+        g_strlcpy(cfg->pinned_apps, pinned, sizeof(cfg->pinned_apps));
+        g_free(pinned);
+    }
+    g_clear_error(&e);
+
+    g_key_file_free(kf);
+    g_free(path);
+}
+
+void noco_config_set_pinned_apps(const char *pinned_apps) {
+    const char *xdg = g_get_user_config_dir();
+    char *dir = g_build_filename(xdg, "noco", NULL);
+    g_mkdir_with_parents(dir, 0755);
+    char *path = g_build_filename(dir, "noco.conf", NULL);
+    g_free(dir);
+
+    GKeyFile *kf = g_key_file_new();
+    g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL);
+    g_key_file_set_string(kf, "taskbar", "pinned_apps", pinned_apps);
+    g_key_file_save_to_file(kf, path, NULL);
 
     g_key_file_free(kf);
     g_free(path);

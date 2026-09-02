@@ -10,6 +10,7 @@
 #include "render.h"
 #include "wallpaper.h"
 #include "shape.h"
+#include "wintitle.h"
 
 #define CARD_W 180
 #define CARD_H 140
@@ -49,13 +50,7 @@ static int is_switcher_mod_keycode(WmState *wm, KeyCode kc) {
 }
 
 static void get_window_title(WmState *wm, Client *c, char *buf, size_t buflen) {
-    char *name = NULL;
-    if (XFetchName(wm->dpy, c->win, &name) && name) {
-        snprintf(buf, buflen, "%s", name);
-        XFree(name);
-    } else {
-        snprintf(buf, buflen, "Untitled");
-    }
+    noco_get_window_title(wm->dpy, c->win, buf, buflen);
 }
 
 static void switcher_draw(WmState *wm) {

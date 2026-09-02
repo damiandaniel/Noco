@@ -2,6 +2,7 @@
 #include <gdk/gdkx.h>
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
+#include <X11/Xatom.h>
 #include <string.h>
 #include "wallpaper.h"
 #include "config.h"
@@ -114,6 +115,74 @@ static void launch_app(Launcher *l, GAppInfo *info) {
         g_error_free(err);
     }
     gtk_main_quit();
+}
+
+static int is_pinned(Launcher *l, const char *app_id) {
+    if (!app_id || !l->cfg.pinned_apps[0]) return 0;
+    char *copy = g_strdup(l->cfg.pinned_apps);
+    char **parts = g_strsplit(copy, ";", -1);
+    int found = 0;
+    for (int i = 0; parts[i]; i++) {
+        if (!strcmp(parts[i], app_id)) { found = 1; break; }
+    }
+    g_strfreev(parts);
+    g_free(copy);
+    return found;
+}
+
+static void toggle_pin(Launcher *l, const char *app_id) {
+    if (!app_id) return;
+    GString *out = g_string_new(NULL);
+    int removed = 0;
+
+    if (l->cfg.pinned_apps[0]) {
+        char **parts = g_strsplit(l->cfg.pinned_apps, ";", -1);
+        for (int i = 0; parts[i]; i++) {
+            if (!*parts[i]) continue;
+            if (!strcmp(parts[i], app_id)) { removed = 1; continue; }
+            if (out->len > 0) g_string_append_c(out, ';');
+            g_string_append(out, parts[i]);
+        }
+        g_strfreev(parts);
+    }
+    if (!removed) {
+        if (out->len > 0) g_string_append_c(out, ';');
+        g_string_append(out, app_id);
+    }
+
+    g_strlcpy(l->cfg.pinned_apps, out->str, sizeof(l->cfg.pinned_apps));
+    g_string_free(out, TRUE);
+    noco_config_set_pinned_apps(l->cfg.pinned_apps);
+}
+
+static void on_pin_menu_item(GtkMenuItem *item, gpointer data) {
+    Launcher *l = (Launcher *)data;
+    const char *app_id = g_object_get_data(G_OBJECT(item), "app-id-str");
+    toggle_pin(l, app_id);
+}
+
+static gboolean on_apps_list_button_press(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+    Launcher *l = (Launcher *)data;
+    if (event->button != 3) return FALSE;
+
+    GtkListBoxRow *row = gtk_list_box_get_row_at_y(GTK_LIST_BOX(widget), (int)event->y);
+    if (!row) return FALSE;
+
+    GAppInfo *info = g_object_get_data(G_OBJECT(row), "app-info");
+    if (!info) return FALSE;
+
+    const char *app_id = g_app_info_get_id(info);
+    if (!app_id) return FALSE;
+
+    int pinned = is_pinned(l, app_id);
+    GtkWidget *menu = gtk_menu_new();
+    GtkWidget *item = gtk_menu_item_new_with_label(pinned ? "Unpin from taskbar" : "Pin to taskbar");
+    g_object_set_data_full(G_OBJECT(item), "app-id-str", g_strdup(app_id), g_free);
+    g_signal_connect(item, "activate", G_CALLBACK(on_pin_menu_item), l);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    gtk_widget_show_all(menu);
+    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
+    return TRUE;
 }
 
 static void on_app_row_activated(GtkListBox *box, GtkListBoxRow *row, gpointer data) {
@@ -232,7 +301,9 @@ static gboolean on_key_press(GtkWidget *widget, GdkEventKey *event, gpointer dat
 static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     Launcher *l = (Launcher *)data;
     (void)widget;
-    noco_draw_pseudo_transparent(cr, &l->wc, &l->cfg,
+    NocoConfig glass_cfg = l->cfg;
+    glass_cfg.tint_alpha = l->cfg.launcher_tint_alpha;
+    noco_draw_pseudo_transparent(cr, &l->wc, &glass_cfg,
         l->win_x, l->win_y, l->win_w, l->win_h,
         l->cfg.corner_radius, NOCO_CORNER_ALL);
     return FALSE;
@@ -279,7 +350,7 @@ static void on_lock_clicked(GtkButton *btn, gpointer data) {
 static void on_settings_clicked(GtkButton *btn, gpointer data) {
     (void)btn;
     (void)data;
-    g_spawn_command_line_async("noco-settings", NULL);
+    g_spawn_command_line_async("noco-appearance", NULL);
     gtk_main_quit();
 }
 
@@ -397,6 +468,8 @@ int main(int argc, char **argv) {
     l.apps_list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(l.apps_list), GTK_SELECTION_SINGLE);
     g_signal_connect(l.apps_list, "row-activated", G_CALLBACK(on_app_row_activated), &l);
+    g_signal_connect(l.apps_list, "button-press-event", G_CALLBACK(on_apps_list_button_press), &l);
+    gtk_widget_add_events(l.apps_list, GDK_BUTTON_PRESS_MASK);
     gtk_container_add(GTK_CONTAINER(apps_scroll), l.apps_list);
     gtk_box_pack_start(GTK_BOX(panes), apps_scroll, TRUE, TRUE, 0);
 
@@ -409,7 +482,7 @@ int main(int argc, char **argv) {
     gtk_widget_set_margin_top(bottom_bar, 10);
     gtk_widget_set_margin_bottom(bottom_bar, 12);
 
-    GtkWidget *settings_btn = gtk_button_new_with_label("Settings");
+    GtkWidget *settings_btn = gtk_button_new_with_label("Appearance");
     g_signal_connect(settings_btn, "clicked", G_CALLBACK(on_settings_clicked), &l);
     gtk_box_pack_start(GTK_BOX(bottom_bar), settings_btn, FALSE, FALSE, 0);
 
@@ -428,6 +501,7 @@ int main(int argc, char **argv) {
 
     g_signal_connect(l.window, "key-press-event", G_CALLBACK(on_key_press), &l);
     g_signal_connect(l.window, "focus-out-event", G_CALLBACK(on_focus_out), &l);
+    g_signal_connect(l.window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
 
     gtk_widget_realize(l.window);
     l.dpy = gdk_x11_get_default_xdisplay();
@@ -435,6 +509,11 @@ int main(int argc, char **argv) {
     wallpaper_cache_init(&l.wc, l.dpy, l.root);
     noco_apply_rounded_shape(l.dpy, gdk_x11_window_get_xid(gtk_widget_get_window(l.window)),
         l.win_w, l.win_h, l.cfg.corner_radius, NOCO_CORNER_ALL);
+
+    Window self_win = gdk_x11_window_get_xid(gtk_widget_get_window(l.window));
+    Atom singleton_atom = XInternAtom(l.dpy, "_NOCO_LAUNCHER_WINDOW", False);
+    XChangeProperty(l.dpy, l.root, singleton_atom, XA_WINDOW, 32,
+        PropModeReplace, (unsigned char *)&self_win, 1);
 
     gtk_widget_show_all(l.window);
     gtk_widget_grab_focus(l.entry);
@@ -445,6 +524,7 @@ int main(int argc, char **argv) {
 
     gtk_main();
 
+    XDeleteProperty(l.dpy, l.root, singleton_atom);
     wallpaper_cache_free(&l.wc);
     g_list_free_full(l.all_apps, g_object_unref);
     return 0;

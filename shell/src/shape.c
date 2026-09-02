@@ -43,32 +43,42 @@ static int inside_rounded_rect(int x, int y, int w, int h, int r, int corners) {
 }
 
 void noco_apply_rounded_shape(Display *dpy, Window win, int w, int h, int radius, int corners) {
-    if (!shape_extension_available(dpy)) return;
-    if (w <= 0 || h <= 0) return;
+    noco_apply_rounded_shape_offset(dpy, win, w, h, 0, 0, w, h, radius, corners);
+}
 
-    if (radius <= 0 || corners == NOCO_CORNER_NONE) {
+void noco_apply_rounded_shape_offset(Display *dpy, Window win, int total_w, int total_h,
+        int visual_x, int visual_y, int visual_w, int visual_h, int radius, int corners) {
+    if (!shape_extension_available(dpy)) return;
+    if (total_w <= 0 || total_h <= 0) return;
+
+    if (visual_w <= 0 || visual_h <= 0) {
         noco_clear_shape(dpy, win);
         return;
     }
 
-    int stride = (w + 7) / 8;
-    unsigned char *buf = calloc((size_t)stride * h, 1);
+    int stride = (total_w + 7) / 8;
+    unsigned char *buf = calloc((size_t)stride * total_h, 1);
     if (!buf) return;
 
-    for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-            if (inside_rounded_rect(x, y, w, h, radius, corners)) {
+    for (int y = 0; y < total_h; y++) {
+        for (int x = 0; x < total_w; x++) {
+            int lx = x - visual_x;
+            int ly = y - visual_y;
+            if (lx < 0 || ly < 0 || lx >= visual_w || ly >= visual_h) continue;
+            if (inside_rounded_rect(lx, ly, visual_w, visual_h, radius, corners)) {
                 buf[y * stride + x / 8] |= (1 << (x % 8));
             }
         }
     }
 
-    Pixmap mask = XCreateBitmapFromData(dpy, win, (char *)buf, w, h);
+    Pixmap mask = XCreateBitmapFromData(dpy, win, (char *)buf, total_w, total_h);
     free(buf);
     if (mask == None) return;
 
     XShapeCombineMask(dpy, win, ShapeBounding, 0, 0, mask, ShapeSet);
     XFreePixmap(dpy, mask);
+
+    XShapeCombineMask(dpy, win, ShapeInput, 0, 0, None, ShapeSet);
 }
 
 void noco_clear_shape(Display *dpy, Window win) {

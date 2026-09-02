@@ -45,6 +45,8 @@ typedef struct Client {
     SnapState snap;
     char thumb_path[256];
     int has_thumb;
+    int hovered_button;
+    int hovered_edges;
     struct Client *next;
 } Client;
 
@@ -66,10 +68,19 @@ typedef struct {
     Client *drag_client;
     int drag_start_x, drag_start_y;
     int drag_orig_x, drag_orig_y, drag_orig_w, drag_orig_h;
+    GC outline_gc;
+    int outline_active;
+    int outline_x, outline_y, outline_w, outline_h;
     Time last_titlebar_click_time;
     Client *last_titlebar_click_client;
     Cursor cursor_move;
     Cursor cursor_resize;
+    Cursor cursor_resize_w;
+    Cursor cursor_resize_e;
+    Cursor cursor_resize_s;
+    Cursor cursor_resize_sw;
+    Cursor cursor_resize_se;
+    Cursor cursor_default;
 
     Atom wm_delete_window;
     Atom wm_protocols;
@@ -102,7 +113,7 @@ Client *client_find_by_frame(WmState *wm, Window frame);
 void client_focus(WmState *wm, Client *c);
 void client_close(WmState *wm, Client *c);
 void client_move_resize(WmState *wm, Client *c, int x, int y, int w, int h);
-void client_reposition(WmState *wm, Client *c, int x, int y);
+void client_clamp_geometry(WmState *wm, int *x, int *y, int *w, int *h);
 void client_snap(WmState *wm, Client *c, SnapState snap);
 void client_toggle_maximize(WmState *wm, Client *c);
 void client_set_workspace(WmState *wm, Client *c, int workspace);
@@ -123,12 +134,14 @@ void handle_button_release(WmState *wm, XButtonEvent *ev);
 void handle_motion_notify(WmState *wm, XMotionEvent *ev);
 void handle_key_press(WmState *wm, XKeyEvent *ev);
 void handle_enter_notify(WmState *wm, XCrossingEvent *ev);
+void handle_leave_notify(WmState *wm, XCrossingEvent *ev);
 void handle_property_notify(WmState *wm, XPropertyEvent *ev);
 void handle_client_message(WmState *wm, XClientMessageEvent *ev);
 void set_current_desktop_property(WmState *wm);
 
 void grab_keys(WmState *wm);
 void grab_buttons(WmState *wm, Window win);
+void client_update_focus_grab(WmState *wm, Client *c);
 
 void capture_client_thumbnail(WmState *wm, Client *c);
 void thumbnail_path_for(Window win, char *buf, size_t buflen);
@@ -143,5 +156,9 @@ void switcher_handle_expose(WmState *wm, XExposeEvent *ev);
 void redraw_decorations(WmState *wm, Client *c);
 int hit_test_frame(WmState *wm, Client *c, int lx, int ly, int *out_edges);
 void get_client_title(WmState *wm, Client *c, char *buf, size_t buflen);
+
+void outline_begin(WmState *wm, int x, int y, int w, int h);
+void outline_update(WmState *wm, int x, int y, int w, int h);
+void outline_end(WmState *wm);
 
 #endif

@@ -18,6 +18,14 @@ typedef struct {
     unsigned long titlebar_text_color;
     unsigned long titlebar_button_hover_color;
     int small_radius;
+    double gloss_alpha;
+    int resize_padding;
+
+    double panel_tint_alpha;
+    int panel_blur_downscale;
+    double launcher_tint_alpha;
+
+    char pinned_apps[1024];
 
     int panel_height;
     int corner_radius;
@@ -42,5 +50,6 @@ typedef struct {
 } NocoConfig;
 
 void noco_config_load(NocoConfig *cfg);
+void noco_config_set_pinned_apps(const char *pinned_apps);
 
 #endif

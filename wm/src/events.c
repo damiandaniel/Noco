@@ -8,6 +8,7 @@
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include "wm.h"
+#include "singleton.h"
 
 static void spawn(const char *cmd) {
     pid_t pid = fork();
@@ -167,6 +168,14 @@ void handle_enter_notify(WmState *wm, XCrossingEvent *ev) {
     (void)ev;
 }
 
+void handle_leave_notify(WmState *wm, XCrossingEvent *ev) {
+    Client *c = client_find_by_frame(wm, ev->window);
+    if (c && c->hovered_button != HIT_NONE) {
+        c->hovered_button = HIT_NONE;
+        redraw_decorations(wm, c);
+    }
+}
+
 void handle_button_press(WmState *wm, XButtonEvent *ev) {
     Client *c = client_find_by_frame(wm, ev->window);
     if (c) {
@@ -210,6 +219,7 @@ void handle_button_press(WmState *wm, XButtonEvent *ev) {
             XGrabPointer(wm->dpy, c->frame, True,
                 ButtonReleaseMask | PointerMotionMask,
                 GrabModeAsync, GrabModeAsync, None, wm->cursor_move, CurrentTime);
+            outline_begin(wm, c->x, c->y, c->w, c->h);
             return;
         }
 
@@ -224,9 +234,16 @@ void handle_button_press(WmState *wm, XButtonEvent *ev) {
             wm->drag_orig_y = c->y;
             wm->drag_orig_w = c->w;
             wm->drag_orig_h = c->h;
+            Cursor rc = wm->cursor_resize;
+            if ((edges & EDGE_W) && (edges & EDGE_S)) rc = wm->cursor_resize_sw;
+            else if ((edges & EDGE_E) && (edges & EDGE_S)) rc = wm->cursor_resize_se;
+            else if (edges & EDGE_W) rc = wm->cursor_resize_w;
+            else if (edges & EDGE_E) rc = wm->cursor_resize_e;
+            else if (edges & EDGE_S) rc = wm->cursor_resize_s;
             XGrabPointer(wm->dpy, c->frame, True,
                 ButtonReleaseMask | PointerMotionMask,
-                GrabModeAsync, GrabModeAsync, None, wm->cursor_resize, CurrentTime);
+                GrabModeAsync, GrabModeAsync, None, rc, CurrentTime);
+            outline_begin(wm, c->x, c->y, c->w, c->h);
             return;
         }
         return;
@@ -238,7 +255,6 @@ void handle_button_press(WmState *wm, XButtonEvent *ev) {
     client_focus(wm, c);
 
     if (!(ev->state & wm->cfg.mod_mask)) {
-        XAllowEvents(wm->dpy, ReplayPointer, CurrentTime);
         return;
     }
 
@@ -257,13 +273,17 @@ void handle_button_press(WmState *wm, XButtonEvent *ev) {
         ButtonReleaseMask | PointerMotionMask,
         GrabModeAsync, GrabModeAsync, None,
         wm->drag_mode == DRAG_MOVE ? wm->cursor_move : wm->cursor_resize, CurrentTime);
+    outline_begin(wm, c->x, c->y, c->w, c->h);
 }
 
 void handle_button_release(WmState *wm, XButtonEvent *ev) {
     (void)ev;
     if (wm->drag_active) {
-        if (wm->drag_mode == DRAG_MOVE && wm->drag_client) {
-            redraw_decorations(wm, wm->drag_client);
+        Client *c = wm->drag_client;
+        int fx = wm->outline_x, fy = wm->outline_y, fw = wm->outline_w, fh = wm->outline_h;
+        outline_end(wm);
+        if (c) {
+            client_move_resize(wm, c, fx, fy, fw, fh);
         }
         XUngrabPointer(wm->dpy, CurrentTime);
         wm->drag_active = 0;
@@ -274,14 +294,40 @@ void handle_button_release(WmState *wm, XButtonEvent *ev) {
 }
 
 void handle_motion_notify(WmState *wm, XMotionEvent *ev) {
-    if (!wm->drag_active || !wm->drag_client) return;
+    if (!wm->drag_active || !wm->drag_client) {
+        Client *c = client_find_by_frame(wm, ev->window);
+        if (!c) return;
+        int edges;
+        int hit = hit_test_frame(wm, c, ev->x, ev->y, &edges);
+        int hoverable = (hit == HIT_CLOSE || hit == HIT_MAXIMIZE || hit == HIT_MINIMIZE)
+            ? hit : HIT_NONE;
+        if (hoverable != c->hovered_button) {
+            c->hovered_button = hoverable;
+            redraw_decorations(wm, c);
+        }
+
+        Cursor want = wm->cursor_default;
+        if (hit == HIT_RESIZE) {
+            if ((edges & EDGE_W) && (edges & EDGE_S)) want = wm->cursor_resize_sw;
+            else if ((edges & EDGE_E) && (edges & EDGE_S)) want = wm->cursor_resize_se;
+            else if (edges & EDGE_W) want = wm->cursor_resize_w;
+            else if (edges & EDGE_E) want = wm->cursor_resize_e;
+            else if (edges & EDGE_S) want = wm->cursor_resize_s;
+        }
+        if (edges != c->hovered_edges) {
+            c->hovered_edges = edges;
+            XDefineCursor(wm->dpy, c->frame, want);
+        }
+        return;
+    }
 
     int dx = ev->x_root - wm->drag_start_x;
     int dy = ev->y_root - wm->drag_start_y;
-    Client *c = wm->drag_client;
 
     if (wm->drag_mode == DRAG_MOVE) {
-        client_reposition(wm, c, wm->drag_orig_x + dx, wm->drag_orig_y + dy);
+        int nx = wm->drag_orig_x + dx;
+        int ny = wm->drag_orig_y + dy;
+        outline_update(wm, nx, ny, wm->outline_w, wm->outline_h);
     } else if (wm->drag_mode == DRAG_RESIZE) {
         int x = wm->drag_orig_x, y = wm->drag_orig_y;
         int w = wm->drag_orig_w, h = wm->drag_orig_h;
@@ -297,12 +343,28 @@ void handle_motion_notify(WmState *wm, XMotionEvent *ev) {
             y = wm->drag_orig_y + dy;
         }
 
-        client_move_resize(wm, c, x, y, w, h);
+        int min_w = 120, min_h = 80;
+        if (w < min_w) w = min_w;
+        if (h < min_h) h = min_h;
+
+        outline_update(wm, x, y, w, h);
     }
 }
 
 void handle_key_press(WmState *wm, XKeyEvent *ev) {
     KeySym key = XkbKeycodeToKeysym(wm->dpy, ev->keycode, 0, 0);
+
+    unsigned int ws_switch_mask = ControlMask | Mod1Mask;
+    if ((ev->state & ws_switch_mask) == ws_switch_mask) {
+        if (key == XK_Right || key == XK_Down) {
+            workspace_switch(wm, wm->active_workspace + 1);
+            return;
+        }
+        if (key == XK_Left || key == XK_Up) {
+            workspace_switch(wm, wm->active_workspace - 1);
+            return;
+        }
+    }
 
     if (!(ev->state & wm->cfg.mod_mask)) return;
 
@@ -344,7 +406,7 @@ void handle_key_press(WmState *wm, XKeyEvent *ev) {
             if (wm->focused) client_snap(wm, wm->focused, SNAP_BOTTOM);
             break;
         case XK_d:
-            spawn(wm->cfg.launcher_cmd);
+            noco_toggle_singleton(wm->dpy, wm->root, "_NOCO_LAUNCHER_WINDOW", wm->cfg.launcher_cmd);
             break;
         case XK_Return:
             spawn(wm->cfg.terminal_cmd);
@@ -371,6 +433,19 @@ void grab_keys(WmState *wm) {
                 True, GrabModeAsync, GrabModeAsync);
         }
     }
+
+    KeySym ws_keys[] = { XK_Left, XK_Right, XK_Up, XK_Down };
+    unsigned int ws_mods[] = {
+        ControlMask | Mod1Mask,
+        ControlMask | Mod1Mask | LockMask
+    };
+    for (size_t i = 0; i < sizeof(ws_keys) / sizeof(ws_keys[0]); i++) {
+        KeyCode kc = XKeysymToKeycode(wm->dpy, ws_keys[i]);
+        for (size_t m = 0; m < sizeof(ws_mods) / sizeof(ws_mods[0]); m++) {
+            XGrabKey(wm->dpy, kc, ws_mods[m], wm->root,
+                True, GrabModeAsync, GrabModeAsync);
+        }
+    }
 }
 
 void grab_buttons(WmState *wm, Window win) {
@@ -381,6 +456,14 @@ void grab_buttons(WmState *wm, Window win) {
         XGrabButton(wm->dpy, Button3, wm->cfg.mod_mask | mods[m], win, True,
             ButtonPressMask, GrabModeAsync, GrabModeAsync, None, None);
     }
-    XGrabButton(wm->dpy, Button1, 0, win, True,
-        ButtonPressMask, GrabModeAsync, GrabModeAsync, None, None);
+}
+
+void client_update_focus_grab(WmState *wm, Client *c) {
+    if (!c) return;
+    if (wm->focused == c) {
+        XUngrabButton(wm->dpy, Button1, 0, c->win);
+    } else {
+        XGrabButton(wm->dpy, Button1, 0, c->win, True,
+            ButtonPressMask, GrabModeAsync, GrabModeAsync, None, None);
+    }
 }

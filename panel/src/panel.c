@@ -1,12 +1,16 @@
 #include <gtk/gtk.h>
 #include <gdk/gdkx.h>
 #include <X11/Xatom.h>
+#include <gio/gio.h>
+#include <gio/gdesktopappinfo.h>
 #include <string.h>
 #include <time.h>
 #include "wallpaper.h"
 #include "config.h"
 #include "render.h"
 #include "theme_css.h"
+#include "wintitle.h"
+#include "singleton.h"
 
 typedef struct {
     NocoConfig cfg;
@@ -16,6 +20,7 @@ typedef struct {
     GtkWidget *ws_box;
     GtkWidget *ws_buttons[9];
     GtkWidget *task_box;
+    GtkWidget *pinned_box;
     GtkWidget *start_btn;
     WallpaperCache wc;
     Display *dpy;
@@ -66,7 +71,11 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     Panel *p = (Panel *)data;
     (void)widget;
 
-    noco_draw_pseudo_transparent(cr, &p->wc, &p->cfg,
+    NocoConfig glass_cfg = p->cfg;
+    glass_cfg.tint_alpha = p->cfg.panel_tint_alpha;
+    glass_cfg.blur_downscale = p->cfg.panel_blur_downscale;
+
+    noco_draw_pseudo_transparent(cr, &p->wc, &glass_cfg,
         p->panel_x, p->panel_y, p->panel_w, p->panel_h, 0, NOCO_CORNER_NONE);
 
     int border_y = (p->cfg.panel_position == NOCO_PANEL_TOP) ? 0 : p->panel_h - 1;
@@ -91,9 +100,9 @@ static void refresh_ws_buttons(Panel *p) {
     for (int i = 0; i < 9; i++) {
         GtkStyleContext *ctx = gtk_widget_get_style_context(p->ws_buttons[i]);
         if (i == p->active_workspace) {
-            gtk_style_context_add_class(ctx, "noco-active");
+            gtk_style_context_add_class(ctx, "noco-accent");
         } else {
-            gtk_style_context_remove_class(ctx, "noco-active");
+            gtk_style_context_remove_class(ctx, "noco-accent");
         }
     }
 }
@@ -120,12 +129,7 @@ static void on_ws_button_clicked(GtkButton *btn, gpointer data) {
 static void on_start_clicked(GtkButton *btn, gpointer data) {
     (void)btn;
     Panel *p = (Panel *)data;
-    GError *err = NULL;
-    if (!g_spawn_command_line_async(p->cfg.launcher_cmd, &err)) {
-        g_printerr("noco-panel: failed to launch '%s': %s\n",
-            p->cfg.launcher_cmd, err ? err->message : "unknown error");
-        if (err) g_error_free(err);
-    }
+    noco_toggle_singleton(p->dpy, p->root, "_NOCO_LAUNCHER_WINDOW", p->cfg.launcher_cmd);
 }
 
 static Window get_active_window(Panel *p) {
@@ -180,13 +184,7 @@ static long window_desktop(Panel *p, Window w) {
 }
 
 static void get_window_title(Panel *p, Window w, char *buf, size_t buflen) {
-    char *name = NULL;
-    if (XFetchName(p->dpy, w, &name) && name) {
-        snprintf(buf, buflen, "%s", name);
-        XFree(name);
-    } else {
-        snprintf(buf, buflen, "Untitled");
-    }
+    noco_get_window_title(p->dpy, w, buf, buflen);
 }
 
 static void send_active_window_request(Panel *p, Window target) {
@@ -226,6 +224,115 @@ static void on_task_clicked(GtkButton *btn, gpointer data) {
     }
 }
 
+static GdkPixbuf *get_window_icon(Display *dpy, Window win, int target_size) {
+    Atom net_wm_icon = XInternAtom(dpy, "_NET_WM_ICON", False);
+    Atom actual_type;
+    int actual_format;
+    unsigned long nitems, bytes_after;
+    unsigned char *raw = NULL;
+
+    if (XGetWindowProperty(dpy, win, net_wm_icon, 0, 0x7FFFFFFF, False,
+            XA_CARDINAL, &actual_type, &actual_format, &nitems, &bytes_after,
+            &raw) != Success || !raw || nitems < 2) {
+        if (raw) XFree(raw);
+        return NULL;
+    }
+
+    long *data = (long *)raw;
+    unsigned long idx = 0;
+    long best_w = 0, best_h = 0;
+    unsigned long best_off = 0;
+    long best_score = -1;
+
+    while (idx + 2 <= nitems) {
+        long w = data[idx] & 0xFFFFFFFFL;
+        long h = data[idx + 1] & 0xFFFFFFFFL;
+        unsigned long pixel_count = (unsigned long)w * (unsigned long)h;
+        if (w <= 0 || h <= 0 || idx + 2 + pixel_count > nitems) break;
+
+        long score = (w >= target_size) ? -(w - target_size) : -(target_size - w) - 100000;
+        if (best_score == -1 || score > best_score) {
+            best_score = score;
+            best_w = w;
+            best_h = h;
+            best_off = idx + 2;
+        }
+        idx += 2 + pixel_count;
+    }
+
+    if (best_score == -1) {
+        XFree(raw);
+        return NULL;
+    }
+
+    GdkPixbuf *pixbuf = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, best_w, best_h);
+    guchar *pixels = gdk_pixbuf_get_pixels(pixbuf);
+    int rowstride = gdk_pixbuf_get_rowstride(pixbuf);
+
+    for (long y = 0; y < best_h; y++) {
+        for (long x = 0; x < best_w; x++) {
+            unsigned long argb = (unsigned long)data[best_off + y * best_w + x] & 0xFFFFFFFFUL;
+            guchar a = (argb >> 24) & 0xFF;
+            guchar r = (argb >> 16) & 0xFF;
+            guchar g = (argb >> 8) & 0xFF;
+            guchar b = argb & 0xFF;
+            guchar *px = pixels + y * rowstride + x * 4;
+            px[0] = r; px[1] = g; px[2] = b; px[3] = a;
+        }
+    }
+
+    XFree(raw);
+
+    if (best_w != target_size || best_h != target_size) {
+        GdkPixbuf *scaled = gdk_pixbuf_scale_simple(pixbuf, target_size, target_size, GDK_INTERP_BILINEAR);
+        g_object_unref(pixbuf);
+        return scaled;
+    }
+    return pixbuf;
+}
+
+static void on_pinned_clicked(GtkButton *btn, gpointer data) {
+    (void)data;
+    GAppInfo *info = g_object_get_data(G_OBJECT(btn), "pinned-app-info");
+    if (!info) return;
+    GError *err = NULL;
+    g_app_info_launch(info, NULL, NULL, &err);
+    if (err) g_error_free(err);
+}
+
+static void refresh_pinned(Panel *p) {
+    GList *children = gtk_container_get_children(GTK_CONTAINER(p->pinned_box));
+    for (GList *it = children; it; it = it->next) gtk_widget_destroy(GTK_WIDGET(it->data));
+    g_list_free(children);
+
+    if (!p->cfg.pinned_apps[0]) return;
+
+    char **ids = g_strsplit(p->cfg.pinned_apps, ";", -1);
+    for (int i = 0; ids[i]; i++) {
+        if (!*ids[i]) continue;
+        GDesktopAppInfo *info = g_desktop_app_info_new(ids[i]);
+        if (!info) continue;
+
+        GtkWidget *btn = gtk_button_new();
+        gtk_widget_set_name(btn, "pinned-button");
+        gtk_widget_set_tooltip_text(btn, g_app_info_get_display_name(G_APP_INFO(info)));
+
+        GIcon *icon = g_app_info_get_icon(G_APP_INFO(info));
+        GtkWidget *image = icon
+            ? gtk_image_new_from_gicon(icon, GTK_ICON_SIZE_LARGE_TOOLBAR)
+            : gtk_image_new_from_icon_name("application-x-executable", GTK_ICON_SIZE_LARGE_TOOLBAR);
+        gtk_image_set_pixel_size(GTK_IMAGE(image), 18);
+        gtk_container_add(GTK_CONTAINER(btn), image);
+
+        g_object_set_data_full(G_OBJECT(btn), "pinned-app-info", info, g_object_unref);
+        g_signal_connect(btn, "clicked", G_CALLBACK(on_pinned_clicked), p);
+
+        gtk_box_pack_start(GTK_BOX(p->pinned_box), btn, FALSE, FALSE, 0);
+    }
+    g_strfreev(ids);
+    gtk_widget_show_all(p->pinned_box);
+}
+
 static void refresh_tasks(Panel *p) {
     GList *children = gtk_container_get_children(GTK_CONTAINER(p->task_box));
     for (GList *it = children; it; it = it->next) gtk_widget_destroy(GTK_WIDGET(it->data));
@@ -256,10 +363,20 @@ static void refresh_tasks(Panel *p) {
 
         GtkWidget *btn = gtk_button_new();
         gtk_widget_set_name(btn, "task-button");
+
+        GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        GdkPixbuf *icon_pixbuf = get_window_icon(p->dpy, w, 18);
+        if (icon_pixbuf) {
+            GtkWidget *icon = gtk_image_new_from_pixbuf(icon_pixbuf);
+            g_object_unref(icon_pixbuf);
+            gtk_box_pack_start(GTK_BOX(hbox), icon, FALSE, FALSE, 0);
+        }
+
         GtkWidget *label = gtk_label_new(title);
         gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
-        gtk_label_set_max_width_chars(GTK_LABEL(label), 18);
-        gtk_container_add(GTK_CONTAINER(btn), label);
+        gtk_label_set_max_width_chars(GTK_LABEL(label), 16);
+        gtk_box_pack_start(GTK_BOX(hbox), label, TRUE, TRUE, 0);
+        gtk_container_add(GTK_CONTAINER(btn), hbox);
 
         GtkStyleContext *ctx = gtk_widget_get_style_context(btn);
         if (w == active && !hidden) gtk_style_context_add_class(ctx, "noco-active");
@@ -277,6 +394,16 @@ static void refresh_tasks(Panel *p) {
 
 static gboolean on_periodic_refresh(gpointer data) {
     Panel *p = (Panel *)data;
+    char prev_pinned[1024];
+    g_strlcpy(prev_pinned, p->cfg.pinned_apps, sizeof(prev_pinned));
+
+    NocoConfig fresh;
+    noco_config_load(&fresh);
+    if (strcmp(fresh.pinned_apps, prev_pinned) != 0) {
+        g_strlcpy(p->cfg.pinned_apps, fresh.pinned_apps, sizeof(p->cfg.pinned_apps));
+        refresh_pinned(p);
+    }
+
     refresh_tasks(p);
     return G_SOURCE_CONTINUE;
 }
@@ -347,6 +474,7 @@ static void apply_css(const NocoConfig *cfg) {
         "  font-size: 13px;"
         "}"
         "#task-button { min-width: 90px; }"
+        "#pinned-button { min-width: 0; padding: 4px 8px; }"
         "#task-button.task-hidden { color: rgba(255,255,255,0.4); }",
         cfg->small_radius
     );
@@ -415,6 +543,10 @@ int main(int argc, char **argv) {
     g_signal_connect(p.start_btn, "clicked", G_CALLBACK(on_start_clicked), &p);
     gtk_box_pack_start(GTK_BOX(hbox), p.start_btn, FALSE, FALSE, 0);
 
+    p.pinned_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_widget_set_valign(p.pinned_box, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(GTK_BOX(hbox), p.pinned_box, FALSE, FALSE, 0);
+
     p.task_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_widget_set_valign(p.task_box, GTK_ALIGN_CENTER);
     gtk_box_pack_start(GTK_BOX(hbox), p.task_box, TRUE, TRUE, 0);
@@ -455,6 +587,7 @@ int main(int argc, char **argv) {
     set_dock_hints(&p);
 
     refresh_ws_buttons(&p);
+    refresh_pinned(&p);
     refresh_tasks(&p);
     g_timeout_add_seconds(1, update_clock, &p);
     g_timeout_add_seconds(2, on_periodic_refresh, &p);

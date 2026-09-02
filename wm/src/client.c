@@ -16,15 +16,29 @@ Client *client_find_by_frame(WmState *wm, Window frame) {
     return NULL;
 }
 
+/* content_geometry / outer_geometry both operate in c->x/y/w/h "visual"
+ * space -- the glass rectangle you actually see. The real X window
+ * (the frame) is padded slightly larger than this on the left, right,
+ * and bottom so the resize grab zone can straddle the true edge rather
+ * than sitting entirely inside it, without changing what's drawn. */
 static void content_geometry(WmState *wm, Client *c, int *cx, int *cy, int *cw, int *ch) {
     int m = wm->cfg.frame_margin;
     int tb = wm->cfg.titlebar_height;
-    *cx = m;
+    int pad = wm->cfg.resize_padding;
+    *cx = pad + m;
     *cy = tb;
     *cw = c->w - 2 * m;
     if (*cw < 1) *cw = 1;
     *ch = c->h - tb - m;
     if (*ch < 1) *ch = 1;
+}
+
+static void outer_geometry(WmState *wm, Client *c, int *ox, int *oy, int *ow, int *oh) {
+    int pad = wm->cfg.resize_padding;
+    *ox = c->x - pad;
+    *oy = c->y;
+    *ow = c->w + 2 * pad;
+    *oh = c->h + pad;
 }
 
 Client *client_create(WmState *wm, Window w) {
@@ -43,14 +57,19 @@ Client *client_create(WmState *wm, Window w) {
     c->workspace = wm->active_workspace;
     c->snap = SNAP_NONE;
 
+    client_clamp_geometry(wm, &c->x, &c->y, &c->w, &c->h);
+
+    int ox, oy, ow, oh;
+    outer_geometry(wm, c, &ox, &oy, &ow, &oh);
+
     XSetWindowAttributes fattr;
     fattr.background_pixel = wm->cfg.border_color;
     fattr.event_mask = SubstructureRedirectMask | SubstructureNotifyMask |
                         ButtonPressMask | ButtonReleaseMask | PointerMotionMask |
-                        EnterWindowMask | ExposureMask;
+                        EnterWindowMask | LeaveWindowMask | ExposureMask;
 
     c->frame = XCreateWindow(wm->dpy, wm->root,
-        c->x, c->y, c->w, c->h, 0,
+        ox, oy, ow, oh, 0,
         CopyFromParent, InputOutput, CopyFromParent,
         CWBackPixel | CWEventMask, &fattr);
 
@@ -65,6 +84,7 @@ Client *client_create(WmState *wm, Window w) {
     XMapWindow(wm->dpy, c->frame);
 
     grab_buttons(wm, w);
+    client_update_focus_grab(wm, c);
 
     c->next = wm->clients;
     wm->clients = c;
@@ -72,8 +92,8 @@ Client *client_create(WmState *wm, Window w) {
     thumbnail_path_for(c->win, c->thumb_path, sizeof(c->thumb_path));
     c->has_thumb = 0;
 
-    noco_apply_rounded_shape(wm->dpy, c->frame, c->w, c->h,
-        wm->cfg.corner_radius, NOCO_CORNER_ALL);
+    noco_apply_rounded_shape_offset(wm->dpy, c->frame, ow, oh,
+        cx - m, 0, c->w, c->h, wm->cfg.corner_radius, NOCO_CORNER_ALL);
     redraw_decorations(wm, c);
 
     return c;
@@ -105,10 +125,14 @@ void client_focus(WmState *wm, Client *c) {
     Client *prev = wm->focused;
     wm->focused = c;
 
-    if (prev && prev != c) redraw_decorations(wm, prev);
+    if (prev && prev != c) {
+        redraw_decorations(wm, prev);
+        client_update_focus_grab(wm, prev);
+    }
     if (!c) return;
 
     redraw_decorations(wm, c);
+    client_update_focus_grab(wm, c);
     XSetInputFocus(wm->dpy, c->win, RevertToPointerRoot, CurrentTime);
     XRaiseWindow(wm->dpy, c->frame);
 
@@ -140,13 +164,29 @@ void client_close(WmState *wm, Client *c) {
     }
 }
 
-void client_move_resize(WmState *wm, Client *c, int x, int y, int w, int h) {
+void client_clamp_geometry(WmState *wm, int *x, int *y, int *w, int *h) {
     int m = wm->cfg.frame_margin;
     int tb = wm->cfg.titlebar_height;
     int min_w = 120 + 2 * m;
     int min_h = 80 + tb + m;
-    if (w < min_w) w = min_w;
-    if (h < min_h) h = min_h;
+    if (*w < min_w) *w = min_w;
+    if (*h < min_h) *h = min_h;
+
+    int max_w = wm->screen_w - 2 * wm->cfg.gap;
+    int max_h = wm->screen_h - 2 * wm->cfg.gap;
+    if (max_w < min_w) max_w = min_w;
+    if (max_h < min_h) max_h = min_h;
+    if (*w > max_w) *w = max_w;
+    if (*h > max_h) *h = max_h;
+
+    if (*x + *w > wm->screen_w) *x = wm->screen_w - *w;
+    if (*y + *h > wm->screen_h) *y = wm->screen_h - *h;
+    if (*x < 0) *x = 0;
+    if (*y < 0) *y = 0;
+}
+
+void client_move_resize(WmState *wm, Client *c, int x, int y, int w, int h) {
+    client_clamp_geometry(wm, &x, &y, &w, &h);
 
     c->x = x;
     c->y = y;
@@ -154,22 +194,18 @@ void client_move_resize(WmState *wm, Client *c, int x, int y, int w, int h) {
     c->h = h;
     c->snap = SNAP_NONE;
 
-    XMoveResizeWindow(wm->dpy, c->frame, x, y, w, h);
+    int ox, oy, ow, oh;
+    outer_geometry(wm, c, &ox, &oy, &ow, &oh);
+    XMoveResizeWindow(wm->dpy, c->frame, ox, oy, ow, oh);
 
     int cx, cy, cw, ch;
     content_geometry(wm, c, &cx, &cy, &cw, &ch);
     XMoveResizeWindow(wm->dpy, c->win, cx, cy, cw, ch);
 
-    noco_apply_rounded_shape(wm->dpy, c->frame, c->w, c->h,
-        wm->cfg.corner_radius, NOCO_CORNER_ALL);
+    int m = wm->cfg.frame_margin;
+    noco_apply_rounded_shape_offset(wm->dpy, c->frame, ow, oh,
+        cx - m, 0, c->w, c->h, wm->cfg.corner_radius, NOCO_CORNER_ALL);
     redraw_decorations(wm, c);
-}
-
-void client_reposition(WmState *wm, Client *c, int x, int y) {
-    c->x = x;
-    c->y = y;
-    c->snap = SNAP_NONE;
-    XMoveWindow(wm->dpy, c->frame, x, y);
 }
 
 void client_snap(WmState *wm, Client *c, SnapState snap) {
@@ -258,7 +294,7 @@ void client_set_workspace(WmState *wm, Client *c, int workspace) {
 }
 
 void workspace_switch(WmState *wm, int workspace) {
-    if (workspace < 0 || workspace >= NOCO_MAX_WORKSPACES) return;
+    if (workspace < 0 || workspace >= wm->cfg.workspace_count) return;
     if (workspace == wm->active_workspace) return;
 
     for (Client *c = wm->clients; c; c = c->next) {
