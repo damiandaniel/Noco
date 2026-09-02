@@ -145,4 +145,4 @@ Bug reports, patches, themes, packaging help and feedback are all welcome.
 
 ## License
 
-GPL-3.0. See LICENSE.
+GPL-3.0. See <a href="LICENSE">LICENSE</a>.
