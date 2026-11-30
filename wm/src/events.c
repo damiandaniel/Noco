@@ -1,51 +1,35 @@
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
-#include <signal.h>
-#include <sys/wait.h>
 #include <X11/keysym.h>
 #include <X11/cursorfont.h>
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include "wm.h"
 #include "singleton.h"
-
-static void spawn(const char *cmd) {
-    pid_t pid = fork();
-    if (pid == 0) {
-        setsid();
-        execlp("/bin/sh", "/bin/sh", "-c", cmd, (char *)NULL);
-        fprintf(stderr, "noco-wm: failed to spawn '%s'\n", cmd);
-        _exit(127);
-    } else if (pid > 0) {
-        signal(SIGCHLD, SIG_IGN);
-    } else {
-        fprintf(stderr, "noco-wm: fork failed for '%s'\n", cmd);
-    }
-}
+#include "spawn.h"
+#include "xprop.h"
 
 void handle_map_request(WmState *wm, XMapRequestEvent *ev) {
     if (client_find(wm, ev->window)) return;
 
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems, bytes_after;
-    unsigned char *data = NULL;
     int is_dock = 0, is_utility = 0, is_notification = 0;
-    if (XGetWindowProperty(wm->dpy, ev->window, wm->net_wm_window_type, 0, 16,
-            False, XA_ATOM, &actual_type, &actual_format, &nitems, &bytes_after,
-            &data) == Success && data) {
-        Atom *atoms = (Atom *)data;
-        Atom net_wm_window_type_utility = XInternAtom(wm->dpy, "_NET_WM_WINDOW_TYPE_UTILITY", False);
-        Atom net_wm_window_type_notification = XInternAtom(wm->dpy, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
-        for (unsigned long i = 0; i < nitems; i++) {
-            if (atoms[i] == wm->net_wm_window_type_dock) is_dock = 1;
-            if (atoms[i] == net_wm_window_type_utility) is_utility = 1;
-            if (atoms[i] == net_wm_window_type_notification) is_notification = 1;
+    Atom utility = XInternAtom(wm->dpy, "_NET_WM_WINDOW_TYPE_UTILITY", False);
+    Atom notification = XInternAtom(wm->dpy, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
+
+    unsigned long n;
+    unsigned long *types = noco_get_property32(wm->dpy, ev->window,
+        wm->net_wm_window_type, XA_ATOM, 16, &n);
+    if (types) {
+        for (unsigned long i = 0; i < n; i++) {
+            if (types[i] == wm->net_wm_window_type_dock) is_dock = 1;
+            if (types[i] == utility) is_utility = 1;
+            if (types[i] == notification) is_notification = 1;
         }
-        XFree(data);
+        XFree(types);
     }
 
+    /* Docks, utility windows and notifications are shown as they are,
+     * without a frame. */
     if (is_dock || is_utility || is_notification) {
         XMapWindow(wm->dpy, ev->window);
         if (is_dock) update_work_area(wm);
@@ -409,7 +393,7 @@ void handle_key_press(WmState *wm, XKeyEvent *ev) {
             noco_toggle_singleton(wm->dpy, wm->root, "_NOCO_LAUNCHER_WINDOW", wm->cfg.launcher_cmd);
             break;
         case XK_Return:
-            spawn(wm->cfg.terminal_cmd);
+            noco_spawn(wm->cfg.terminal_cmd);
             break;
         default:
             break;

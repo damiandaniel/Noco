@@ -2,30 +2,30 @@
 #include <string.h>
 #include <X11/Xatom.h>
 #include "wallpaper.h"
+#include "xprop.h"
 
-/* Both atoms are set by conventional wallpaper tools (feh, nitrogen,
- * xsetroot); ESETROOT_PMAP_ID is the older/alternate name some tools use. */
+/* Wallpaper tools (feh, nitrogen, xsetroot) publish their pixmap under one
+ * of two conventional root properties; ESETROOT_PMAP_ID is the older name. */
 static Pixmap get_root_pixmap(Display *dpy, Window root) {
-    Atom atoms[2] = {
-        XInternAtom(dpy, "_XROOTPMAP_ID", False),
-        XInternAtom(dpy, "ESETROOT_PMAP_ID", False),
-    };
+    const char *names[] = { "_XROOTPMAP_ID", "ESETROOT_PMAP_ID" };
 
-    for (int i = 0; i < 2; i++) {
-        Atom actual_type;
-        int actual_format;
-        unsigned long nitems, bytes_after;
-        unsigned char *data = NULL;
-
-        if (XGetWindowProperty(dpy, root, atoms[i], 0, 1, False, XA_PIXMAP,
-                &actual_type, &actual_format, &nitems, &bytes_after,
-                &data) == Success && data) {
-            Pixmap p = *(Pixmap *)data;
-            XFree(data);
-            if (p != None) return p;
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        unsigned long pixmap;
+        if (noco_get_single32(dpy, root, XInternAtom(dpy, names[i], False),
+                XA_PIXMAP, &pixmap) && pixmap != None) {
+            return (Pixmap)pixmap;
         }
     }
     return None;
+}
+
+static int x_error_seen;
+
+static int note_x_error(Display *dpy, XErrorEvent *ev) {
+    (void)dpy;
+    (void)ev;
+    x_error_seen = 1;
+    return 0;
 }
 
 void wallpaper_cache_init(WallpaperCache *wc, Display *dpy, Window root) {
@@ -38,6 +38,10 @@ void wallpaper_cache_init(WallpaperCache *wc, Display *dpy, Window root) {
     wallpaper_cache_refresh(wc);
 }
 
+/* Copies the current wallpaper into an image surface we own, so drawing
+ * never touches the live pixmap. Wallpaper tools free the old pixmap right
+ * after publishing a new one, so a refresh can race with that. X errors are
+ * swallowed for the duration of the copy and treated as "no wallpaper". */
 int wallpaper_cache_refresh(WallpaperCache *wc) {
     Pixmap p = get_root_pixmap(wc->dpy, wc->root);
 
@@ -46,36 +50,36 @@ int wallpaper_cache_refresh(WallpaperCache *wc) {
         wc->full_snapshot = NULL;
     }
 
-    if (p == None) {
-        wc->root_pixmap = None;
-        return 0;
-    }
     wc->root_pixmap = p;
+    if (p == None) return 0;
 
     Visual *visual = DefaultVisual(wc->dpy, DefaultScreen(wc->dpy));
+    cairo_surface_t *snapshot = cairo_image_surface_create(
+        CAIRO_FORMAT_ARGB32, wc->screen_w, wc->screen_h);
+
+    XSync(wc->dpy, False);
+    x_error_seen = 0;
+    XErrorHandler previous = XSetErrorHandler(note_x_error);
+
     cairo_surface_t *src = cairo_xlib_surface_create(
         wc->dpy, p, visual, wc->screen_w, wc->screen_h);
-
-    wc->full_snapshot = cairo_image_surface_create(
-        CAIRO_FORMAT_ARGB32, wc->screen_w, wc->screen_h);
-    cairo_t *cr = cairo_create(wc->full_snapshot);
+    cairo_t *cr = cairo_create(snapshot);
     cairo_set_source_surface(cr, src, 0, 0);
     cairo_paint(cr);
     cairo_destroy(cr);
     cairo_surface_destroy(src);
 
+    XSync(wc->dpy, False);
+    XSetErrorHandler(previous);
+
+    if (x_error_seen || cairo_surface_status(snapshot) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(snapshot);
+        wc->root_pixmap = None;
+        return 0;
+    }
+
+    wc->full_snapshot = snapshot;
     return 1;
-}
-
-cairo_surface_t *wallpaper_sample_region(WallpaperCache *wc, int x, int y, int w, int h) {
-    if (!wc->full_snapshot || w <= 0 || h <= 0) return NULL;
-
-    cairo_surface_t *region = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
-    cairo_t *cr = cairo_create(region);
-    cairo_set_source_surface(cr, wc->full_snapshot, -x, -y);
-    cairo_paint(cr);
-    cairo_destroy(cr);
-    return region;
 }
 
 /* Cheap fake blur: downsample then upsample with bilinear filtering.

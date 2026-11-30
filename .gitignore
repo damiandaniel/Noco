@@ -1,1 +1,12 @@
-*/*/*.o
+*.o
+*.d
+
+# Build outputs. These used to be committed; build them with install.sh or make.
+/wm/noco-wm
+/panel/noco-panel
+/launcher/noco-launcher
+/notifyd/noco-notifyd
+/appearance/noco-appearance
+/screenshot/noco-screenshot
+/settings/noco-settings
+/showcase/noco-showcase

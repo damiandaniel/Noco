@@ -11,6 +11,8 @@
 #include "theme_css.h"
 #include "wintitle.h"
 #include "singleton.h"
+#include "monitor.h"
+#include "xprop.h"
 
 typedef struct {
     NocoConfig cfg;
@@ -133,58 +135,34 @@ static void on_start_clicked(GtkButton *btn, gpointer data) {
 }
 
 static Window get_active_window(Panel *p) {
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems, bytes_after;
-    unsigned char *data = NULL;
-    Window active = None;
-
-    if (XGetWindowProperty(p->dpy, p->root, p->net_active_window, 0, 1, False,
-            XA_WINDOW, &actual_type, &actual_format, &nitems, &bytes_after,
-            &data) == Success && data) {
-        active = *(Window *)data;
-        XFree(data);
-    }
-    return active;
+    unsigned long active = None;
+    noco_get_single32(p->dpy, p->root, p->net_active_window, XA_WINDOW, &active);
+    return (Window)active;
 }
 
 static int window_is_hidden(Panel *p, Window w) {
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems, bytes_after;
-    unsigned char *data = NULL;
-    int hidden = 0;
+    unsigned long n;
+    unsigned long *states = noco_get_property32(p->dpy, w, p->net_wm_state,
+        XA_ATOM, 16, &n);
+    if (!states) return 0;
 
-    if (XGetWindowProperty(p->dpy, w, p->net_wm_state, 0, 16, False,
-            XA_ATOM, &actual_type, &actual_format, &nitems, &bytes_after,
-            &data) == Success && data) {
-        Atom *atoms = (Atom *)data;
-        for (unsigned long i = 0; i < nitems; i++) {
-            if (atoms[i] == p->net_wm_state_hidden) hidden = 1;
-        }
-        XFree(data);
+    int hidden = 0;
+    for (unsigned long i = 0; i < n; i++) {
+        if (states[i] == p->net_wm_state_hidden) hidden = 1;
     }
+    XFree(states);
     return hidden;
 }
 
+/* Returns the workspace a window lives on, or -1 if it has none (which
+ * also covers windows that show up on every workspace). */
 static long window_desktop(Panel *p, Window w) {
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems, bytes_after;
-    unsigned char *data = NULL;
-    long desktop = -1;
-
-    if (XGetWindowProperty(p->dpy, w, p->net_wm_desktop, 0, 1, False,
-            XA_CARDINAL, &actual_type, &actual_format, &nitems, &bytes_after,
-            &data) == Success && data) {
-        desktop = *(long *)data;
-        XFree(data);
+    unsigned long desktop;
+    if (!noco_get_single32(p->dpy, w, p->net_wm_desktop, XA_CARDINAL, &desktop) ||
+            desktop > 1000) {
+        return -1;
     }
-    return desktop;
-}
-
-static void get_window_title(Panel *p, Window w, char *buf, size_t buflen) {
-    noco_get_window_title(p->dpy, w, buf, buflen);
+    return (long)desktop;
 }
 
 static void send_active_window_request(Panel *p, Window target) {
@@ -224,34 +202,46 @@ static void on_task_clicked(GtkButton *btn, gpointer data) {
     }
 }
 
+/* Upper bounds for _NET_WM_ICON. The property is supplied by the application,
+ * so neither the amount of data we fetch nor the size of a single icon is
+ * taken on trust. 4 million 32-bit values is enough for a 1024x1024 icon
+ * plus a few smaller ones. */
+#define ICON_MAX_ITEMS (4L * 1024 * 1024)
+#define ICON_MAX_SIDE 1024
+
+/* Picks the icon closest to target_size out of the sizes an application
+ * offers and returns it as a pixbuf scaled to exactly that size. The data is
+ * a sequence of (width, height, width*height ARGB pixels) records. */
 static GdkPixbuf *get_window_icon(Display *dpy, Window win, int target_size) {
     Atom net_wm_icon = XInternAtom(dpy, "_NET_WM_ICON", False);
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems, bytes_after;
-    unsigned char *raw = NULL;
-
-    if (XGetWindowProperty(dpy, win, net_wm_icon, 0, 0x7FFFFFFF, False,
-            XA_CARDINAL, &actual_type, &actual_format, &nitems, &bytes_after,
-            &raw) != Success || !raw || nitems < 2) {
-        if (raw) XFree(raw);
+    unsigned long nitems;
+    unsigned long *data = noco_get_property32(dpy, win, net_wm_icon,
+        XA_CARDINAL, ICON_MAX_ITEMS, &nitems);
+    if (!data || nitems < 2) {
+        if (data) XFree(data);
         return NULL;
     }
 
-    long *data = (long *)raw;
     unsigned long idx = 0;
-    long best_w = 0, best_h = 0;
-    unsigned long best_off = 0;
-    long best_score = -1;
+    unsigned long best_w = 0, best_h = 0, best_off = 0;
+    long best_score = 0;
+    int have_best = 0;
 
     while (idx + 2 <= nitems) {
-        long w = data[idx] & 0xFFFFFFFFL;
-        long h = data[idx + 1] & 0xFFFFFFFFL;
-        unsigned long pixel_count = (unsigned long)w * (unsigned long)h;
-        if (w <= 0 || h <= 0 || idx + 2 + pixel_count > nitems) break;
+        unsigned long w = data[idx] & 0xFFFFFFFFUL;
+        unsigned long h = data[idx + 1] & 0xFFFFFFFFUL;
+        if (w == 0 || h == 0 || w > ICON_MAX_SIDE || h > ICON_MAX_SIDE) break;
 
-        long score = (w >= target_size) ? -(w - target_size) : -(target_size - w) - 100000;
-        if (best_score == -1 || score > best_score) {
+        unsigned long pixel_count = w * h;
+        if (pixel_count > nitems - idx - 2) break;
+
+        /* Prefer the smallest icon that is at least target_size; fall back
+         * to the largest one below it. */
+        long score = ((long)w >= target_size)
+            ? -((long)w - target_size)
+            : -(target_size - (long)w) - 100000;
+        if (!have_best || score > best_score) {
+            have_best = 1;
             best_score = score;
             best_w = w;
             best_h = h;
@@ -260,35 +250,38 @@ static GdkPixbuf *get_window_icon(Display *dpy, Window win, int target_size) {
         idx += 2 + pixel_count;
     }
 
-    if (best_score == -1) {
-        XFree(raw);
+    if (!have_best) {
+        XFree(data);
         return NULL;
     }
 
-    GdkPixbuf *pixbuf = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, best_w, best_h);
+    GdkPixbuf *pixbuf = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, (int)best_w, (int)best_h);
+    if (!pixbuf) {
+        XFree(data);
+        return NULL;
+    }
+
     guchar *pixels = gdk_pixbuf_get_pixels(pixbuf);
     int rowstride = gdk_pixbuf_get_rowstride(pixbuf);
 
-    for (long y = 0; y < best_h; y++) {
-        for (long x = 0; x < best_w; x++) {
-            unsigned long argb = (unsigned long)data[best_off + y * best_w + x] & 0xFFFFFFFFUL;
-            guchar a = (argb >> 24) & 0xFF;
-            guchar r = (argb >> 16) & 0xFF;
-            guchar g = (argb >> 8) & 0xFF;
-            guchar b = argb & 0xFF;
+    for (unsigned long y = 0; y < best_h; y++) {
+        for (unsigned long x = 0; x < best_w; x++) {
+            unsigned long argb = data[best_off + y * best_w + x] & 0xFFFFFFFFUL;
             guchar *px = pixels + y * rowstride + x * 4;
-            px[0] = r; px[1] = g; px[2] = b; px[3] = a;
+            px[0] = (argb >> 16) & 0xFF;
+            px[1] = (argb >> 8) & 0xFF;
+            px[2] = argb & 0xFF;
+            px[3] = (argb >> 24) & 0xFF;
         }
     }
 
-    XFree(raw);
+    XFree(data);
 
-    if (best_w != target_size || best_h != target_size) {
-        GdkPixbuf *scaled = gdk_pixbuf_scale_simple(pixbuf, target_size, target_size, GDK_INTERP_BILINEAR);
-        g_object_unref(pixbuf);
-        return scaled;
-    }
-    return pixbuf;
+    if ((int)best_w == target_size && (int)best_h == target_size) return pixbuf;
+
+    GdkPixbuf *scaled = gdk_pixbuf_scale_simple(pixbuf, target_size, target_size, GDK_INTERP_BILINEAR);
+    g_object_unref(pixbuf);
+    return scaled;
 }
 
 static void on_pinned_clicked(GtkButton *btn, gpointer data) {
@@ -338,18 +331,11 @@ static void refresh_tasks(Panel *p) {
     for (GList *it = children; it; it = it->next) gtk_widget_destroy(GTK_WIDGET(it->data));
     g_list_free(children);
 
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems, bytes_after;
-    unsigned char *data = NULL;
+    unsigned long nitems;
+    unsigned long *wins = noco_get_property32(p->dpy, p->root,
+        p->net_client_list, XA_WINDOW, 256, &nitems);
+    if (!wins) return;
 
-    if (XGetWindowProperty(p->dpy, p->root, p->net_client_list, 0, 256, False,
-            XA_WINDOW, &actual_type, &actual_format, &nitems, &bytes_after,
-            &data) != Success || !data) {
-        return;
-    }
-
-    Window *wins = (Window *)data;
     Window active = get_active_window(p);
 
     for (unsigned long i = 0; i < nitems; i++) {
@@ -358,7 +344,7 @@ static void refresh_tasks(Panel *p) {
         if (desktop >= 0 && desktop != p->active_workspace) continue;
 
         char title[128];
-        get_window_title(p, w, title, sizeof(title));
+        noco_get_window_title(p->dpy, w, title, sizeof(title));
         int hidden = window_is_hidden(p, w);
 
         GtkWidget *btn = gtk_button_new();
@@ -388,18 +374,15 @@ static void refresh_tasks(Panel *p) {
         gtk_box_pack_start(GTK_BOX(p->task_box), btn, FALSE, FALSE, 0);
     }
 
-    XFree(data);
+    XFree(wins);
     gtk_widget_show_all(p->task_box);
 }
 
 static gboolean on_periodic_refresh(gpointer data) {
     Panel *p = (Panel *)data;
-    char prev_pinned[1024];
-    g_strlcpy(prev_pinned, p->cfg.pinned_apps, sizeof(prev_pinned));
-
     NocoConfig fresh;
     noco_config_load(&fresh);
-    if (strcmp(fresh.pinned_apps, prev_pinned) != 0) {
+    if (strcmp(fresh.pinned_apps, p->cfg.pinned_apps) != 0) {
         g_strlcpy(p->cfg.pinned_apps, fresh.pinned_apps, sizeof(p->cfg.pinned_apps));
         refresh_pinned(p);
     }
@@ -421,15 +404,9 @@ static GdkFilterReturn root_event_filter(GdkXEvent *xevent, GdkEvent *event, gpo
             wallpaper_cache_refresh(&p->wc);
             gtk_widget_queue_draw(p->drawing_area);
         } else if (ev->xproperty.atom == cur_desktop) {
-            Atom actual_type;
-            int actual_format;
-            unsigned long nitems, bytes_after;
-            unsigned char *data_ptr = NULL;
-            if (XGetWindowProperty(p->dpy, p->root, cur_desktop, 0, 1, False,
-                    XA_CARDINAL, &actual_type, &actual_format, &nitems,
-                    &bytes_after, &data_ptr) == Success && data_ptr) {
-                p->active_workspace = *(long *)data_ptr;
-                XFree(data_ptr);
+            unsigned long desktop;
+            if (noco_get_single32(p->dpy, p->root, cur_desktop, XA_CARDINAL, &desktop)) {
+                p->active_workspace = (long)desktop;
                 refresh_ws_buttons(p);
                 refresh_tasks(p);
             }
@@ -511,8 +488,7 @@ int main(int argc, char **argv) {
     if (visual) gtk_widget_set_visual(p.window, visual);
 
     GdkRectangle geom;
-    gdk_monitor_get_geometry(
-        gdk_display_get_primary_monitor(gdk_display_get_default()), &geom);
+    noco_primary_monitor_geometry(&geom);
 
     p.panel_x = geom.x;
     p.panel_w = geom.width;

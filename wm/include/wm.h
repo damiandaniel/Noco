@@ -152,10 +152,10 @@ void switcher_end(WmState *wm, int commit);
 void switcher_handle_keypress(WmState *wm, XKeyEvent *ev);
 void switcher_handle_keyrelease(WmState *wm, XKeyEvent *ev);
 void switcher_handle_expose(WmState *wm, XExposeEvent *ev);
+void switcher_forget_client(WmState *wm, Client *c);
 
 void redraw_decorations(WmState *wm, Client *c);
 int hit_test_frame(WmState *wm, Client *c, int lx, int ly, int *out_edges);
-void get_client_title(WmState *wm, Client *c, char *buf, size_t buflen);
 
 void outline_begin(WmState *wm, int x, int y, int w, int h);
 void outline_update(WmState *wm, int x, int y, int w, int h);

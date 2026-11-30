@@ -11,10 +11,6 @@
 #define BTN_SIZE 20
 #define BTN_PAD 5
 
-void get_client_title(WmState *wm, Client *c, char *buf, size_t buflen) {
-    noco_get_window_title(wm->dpy, c->win, buf, buflen);
-}
-
 static void button_rects(WmState *wm, Client *c, int rects[3][4]) {
     int tb = wm->cfg.titlebar_height;
     int y = (tb - BTN_SIZE) / 2;
@@ -106,7 +102,7 @@ void redraw_decorations(WmState *wm, Client *c) {
     cairo_fill(cr);
 
     char title[128];
-    get_client_title(wm, c, title, sizeof(title));
+    noco_get_window_title(wm->dpy, c->win, title, sizeof(title));
     cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
     cairo_set_font_size(cr, 12);
     cairo_set_source_rgba(cr,

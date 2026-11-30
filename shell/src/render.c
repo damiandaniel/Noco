@@ -3,6 +3,11 @@
 #include "render.h"
 
 void noco_rounded_rect_path(cairo_t *cr, double w, double h, double r, int corners) {
+    /* A radius beyond half the shorter side would make the arcs overlap. */
+    double max_r = fmin(w, h) / 2.0;
+    if (r > max_r) r = max_r;
+    if (r < 0) r = 0;
+
     double tl = (corners & NOCO_CORNER_TOP_LEFT) ? r : 0;
     double tr = (corners & NOCO_CORNER_TOP_RIGHT) ? r : 0;
     double br = (corners & NOCO_CORNER_BOTTOM_RIGHT) ? r : 0;
@@ -46,7 +51,7 @@ static void draw_tint(cairo_t *cr, const NocoConfig *cfg) {
 
 /* Stage 3: Aero-style gloss — a soft white highlight band across the
  * upper portion of the surface, as if light were catching the glass. */
-static void draw_gloss(cairo_t *cr, const NocoConfig *cfg, int w, int h) {
+static void draw_gloss(cairo_t *cr, const NocoConfig *cfg, int h) {
     if (cfg->gloss_alpha <= 0.0) return;
 
     double gloss_h = h * 0.45;
@@ -58,7 +63,6 @@ static void draw_gloss(cairo_t *cr, const NocoConfig *cfg, int w, int h) {
     cairo_set_source(cr, gloss);
     cairo_paint(cr);
     cairo_pattern_destroy(gloss);
-    (void)w;
 }
 
 /* Stage 4: a radial vignette, darkening toward the edges for depth. */
@@ -84,7 +88,7 @@ void noco_draw_pseudo_transparent(
 
     draw_backdrop(cr, wc, cfg, screen_x, screen_y, w, h);
     draw_tint(cr, cfg);
-    draw_gloss(cr, cfg, w, h);
+    draw_gloss(cr, cfg, h);
     draw_vignette(cr, w, h);
 
     cairo_restore(cr);

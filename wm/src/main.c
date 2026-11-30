@@ -7,6 +7,7 @@
 #include <cairo.h>
 #include <cairo-xlib.h>
 #include "wm.h"
+#include "xprop.h"
 
 static WmState g_wm;
 
@@ -35,17 +36,12 @@ static void set_outline_gc(WmState *wm) {
 
 static void set_default_wallpaper(WmState *wm) {
     Atom rootpmap_atom = XInternAtom(wm->dpy, "_XROOTPMAP_ID", False);
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems, bytes_after;
-    unsigned char *data = NULL;
+    unsigned long existing;
 
-    if (XGetWindowProperty(wm->dpy, wm->root, rootpmap_atom, 0, 1, False,
-            XA_PIXMAP, &actual_type, &actual_format, &nitems, &bytes_after,
-            &data) == Success && data) {
-        Pixmap existing = *(Pixmap *)data;
-        XFree(data);
-        if (existing != None) return;
+    /* Leave the wallpaper alone if one is already set. */
+    if (noco_get_single32(wm->dpy, wm->root, rootpmap_atom, XA_PIXMAP, &existing) &&
+            existing != None) {
+        return;
     }
 
     int depth = DefaultDepth(wm->dpy, wm->screen);
@@ -198,7 +194,7 @@ int main(void) {
     update_net_client_list(wm);
 
     XEvent ev;
-    while (1) {
+    for (;;) {
         XNextEvent(wm->dpy, &ev);
         switch (ev.type) {
             case MapRequest:
@@ -258,7 +254,4 @@ int main(void) {
                 break;
         }
     }
-
-    XCloseDisplay(wm->dpy);
-    return 0;
 }

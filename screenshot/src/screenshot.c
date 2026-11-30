@@ -38,22 +38,35 @@ typedef struct {
 
 static const char *screenshot_dir(void) {
     static char path[512];
-    const char *home = g_get_home_dir();
-    snprintf(path, sizeof(path), "%s/.noco-screenshots", home);
+    snprintf(path, sizeof(path), "%s/.noco-screenshots", g_get_home_dir());
     return path;
 }
 
+/* Screenshots can contain anything that was on screen, so the folder is
+ * private to the user. */
 static void ensure_screenshot_dir(void) {
-    g_mkdir_with_parents(screenshot_dir(), 0755);
+    g_mkdir_with_parents(screenshot_dir(), 0700);
 }
 
+/* Builds a file name from the local time plus the capture mode. If a shot
+ * with that name already exists (two captures in the same second), a counter
+ * is appended instead of overwriting it. */
 static char *next_screenshot_path(const char *label) {
     ensure_screenshot_dir();
-    time_t t = time(NULL);
-    struct tm *tm = localtime(&t);
-    char stamp[32];
-    strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", tm);
-    return g_strdup_printf("%s/%s-%s.png", screenshot_dir(), stamp, label);
+
+    time_t now = time(NULL);
+    struct tm tm_now;
+    char stamp[32] = "unknown-time";
+    if (localtime_r(&now, &tm_now)) {
+        strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tm_now);
+    }
+
+    char *path = g_strdup_printf("%s/%s-%s.png", screenshot_dir(), stamp, label);
+    for (int n = 2; g_file_test(path, G_FILE_TEST_EXISTS) && n < 1000; n++) {
+        g_free(path);
+        path = g_strdup_printf("%s/%s-%s-%d.png", screenshot_dir(), stamp, label, n);
+    }
+    return path;
 }
 
 /* Grabs a rectangle of the root window straight into a cairo image

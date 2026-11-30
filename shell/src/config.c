@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <glib.h>
@@ -52,27 +53,78 @@ static void set_defaults(NocoConfig *cfg) {
 }
 
 static unsigned int parse_mod_key(const char *s) {
-    if (!s) return Mod4Mask;
     if (g_ascii_strcasecmp(s, "alt") == 0 || g_ascii_strcasecmp(s, "mod1") == 0)
         return Mod1Mask;
-    if (g_ascii_strcasecmp(s, "super") == 0 || g_ascii_strcasecmp(s, "mod4") == 0)
-        return Mod4Mask;
     return Mod4Mask;
 }
 
+/* Accepts "#rrggbb", "0xrrggbb" or plain "rrggbb". Anything else, including
+ * trailing junk or values wider than 24 bits, falls back to the default. */
 static unsigned long parse_color(const char *s, unsigned long fallback) {
     if (!s || !*s) return fallback;
     if (s[0] == '#') s++;
     else if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s += 2;
+
     char *end;
-    unsigned long v = strtoul(s, &end, 16);
-    if (end == s) return fallback;
-    return v;
+    guint64 v = g_ascii_strtoull(s, &end, 16);
+    if (end == s || *end != '\0' || v > 0xFFFFFF) return fallback;
+    return (unsigned long)v;
+}
+
+/* The getters below return the fallback when a key is missing or malformed,
+ * and clamp numbers into a range the rest of the desktop can safely handle.
+ * A typo in the config should never be able to produce a zero-sized window
+ * or a division by zero. */
+static int get_int(GKeyFile *kf, const char *group, const char *key,
+        int fallback, int min, int max) {
+    GError *err = NULL;
+    int v = g_key_file_get_integer(kf, group, key, &err);
+    if (err) {
+        g_error_free(err);
+        return fallback;
+    }
+    return CLAMP(v, min, max);
+}
+
+static double get_double(GKeyFile *kf, const char *group, const char *key,
+        double fallback, double min, double max) {
+    GError *err = NULL;
+    double v = g_key_file_get_double(kf, group, key, &err);
+    if (err) {
+        g_error_free(err);
+        return fallback;
+    }
+    if (isnan(v)) return fallback;
+    return CLAMP(v, min, max);
+}
+
+static unsigned long get_color(GKeyFile *kf, const char *group, const char *key,
+        unsigned long fallback) {
+    char *s = g_key_file_get_string(kf, group, key, NULL);
+    unsigned long color = parse_color(s, fallback);
+    g_free(s);
+    return color;
+}
+
+/* Copies a string setting into a fixed buffer. Values that do not fit are
+ * rejected outright: a silently truncated command line could run something
+ * other than what the user wrote. */
+static void get_string(GKeyFile *kf, const char *group, const char *key,
+        char *dest, size_t dest_size) {
+    char *s = g_key_file_get_string(kf, group, key, NULL);
+    if (!s) return;
+
+    if (strlen(s) < dest_size) {
+        g_strlcpy(dest, s, dest_size);
+    } else {
+        g_printerr("noco: [%s] %s is too long (limit %zu characters), keeping the default\n",
+            group, key, dest_size - 1);
+    }
+    g_free(s);
 }
 
 static char *find_config_path(void) {
-    const char *xdg = g_get_user_config_dir();
-    char *path = g_build_filename(xdg, "noco", "noco.conf", NULL);
+    char *path = g_build_filename(g_get_user_config_dir(), "noco", "noco.conf", NULL);
     if (g_file_test(path, G_FILE_TEST_EXISTS)) return path;
     g_free(path);
 
@@ -92,191 +144,99 @@ void noco_config_load(NocoConfig *cfg) {
     GKeyFile *kf = g_key_file_new();
     GError *err = NULL;
     if (!g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, &err)) {
+        g_printerr("noco: ignoring %s: %s\n", path, err->message);
         g_error_free(err);
         g_key_file_free(kf);
         g_free(path);
         return;
     }
 
-    GError *e = NULL;
+    char *mod_key = g_key_file_get_string(kf, "general", "mod_key", NULL);
+    if (mod_key) cfg->mod_mask = parse_mod_key(mod_key);
+    g_free(mod_key);
 
-    char *modkey = g_key_file_get_string(kf, "general", "mod_key", &e);
-    if (modkey) { cfg->mod_mask = parse_mod_key(modkey); g_free(modkey); }
-    g_clear_error(&e);
+    cfg->gap             = get_int(kf, "general", "gap", cfg->gap, 0, 100);
+    cfg->border_width    = get_int(kf, "general", "border_width", cfg->border_width, 0, 20);
+    cfg->workspace_count = get_int(kf, "general", "workspace_count", cfg->workspace_count, 1, 9);
 
-    int gap = g_key_file_get_integer(kf, "general", "gap", &e);
-    if (!e) cfg->gap = gap;
-    g_clear_error(&e);
+    cfg->border_color        = get_color(kf, "theme", "border_color", cfg->border_color);
+    cfg->focus_color         = get_color(kf, "theme", "focus_color", cfg->focus_color);
+    cfg->titlebar_text_color = get_color(kf, "theme", "titlebar_text_color", cfg->titlebar_text_color);
 
-    int bw = g_key_file_get_integer(kf, "general", "border_width", &e);
-    if (!e) cfg->border_width = bw;
-    g_clear_error(&e);
+    cfg->titlebar_height = get_int(kf, "theme", "titlebar_height", cfg->titlebar_height, 24, 100);
+    cfg->frame_margin    = get_int(kf, "theme", "frame_margin", cfg->frame_margin, 0, 40);
+    cfg->small_radius    = get_int(kf, "theme", "small_radius", cfg->small_radius, 0, 32);
+    cfg->resize_padding  = get_int(kf, "theme", "resize_padding", cfg->resize_padding, 0, 40);
+    cfg->panel_height    = get_int(kf, "theme", "panel_height", cfg->panel_height, 16, 200);
+    cfg->corner_radius   = get_int(kf, "theme", "corner_radius", cfg->corner_radius, 0, 64);
 
-    int wc = g_key_file_get_integer(kf, "general", "workspace_count", &e);
-    if (!e && wc > 0 && wc <= 9) cfg->workspace_count = wc;
-    g_clear_error(&e);
+    cfg->blur_downscale       = get_int(kf, "theme", "blur_downscale", cfg->blur_downscale, 1, 64);
+    cfg->panel_blur_downscale = get_int(kf, "theme", "panel_blur_downscale", cfg->panel_blur_downscale, 1, 64);
 
-    char *bc = g_key_file_get_string(kf, "theme", "border_color", &e);
-    if (bc) { cfg->border_color = parse_color(bc, cfg->border_color); g_free(bc); }
-    g_clear_error(&e);
+    cfg->gloss_alpha         = get_double(kf, "theme", "gloss_alpha", cfg->gloss_alpha, 0.0, 1.0);
+    cfg->panel_tint_alpha    = get_double(kf, "theme", "panel_tint_alpha", cfg->panel_tint_alpha, 0.0, 1.0);
+    cfg->launcher_tint_alpha = get_double(kf, "theme", "launcher_tint_alpha", cfg->launcher_tint_alpha, 0.0, 1.0);
+    cfg->tint_r              = get_double(kf, "theme", "tint_r", cfg->tint_r, 0.0, 1.0);
+    cfg->tint_g              = get_double(kf, "theme", "tint_g", cfg->tint_g, 0.0, 1.0);
+    cfg->tint_b              = get_double(kf, "theme", "tint_b", cfg->tint_b, 0.0, 1.0);
+    cfg->tint_alpha          = get_double(kf, "theme", "tint_alpha", cfg->tint_alpha, 0.0, 1.0);
+    cfg->border_alpha        = get_double(kf, "theme", "border_alpha", cfg->border_alpha, 0.0, 1.0);
+    cfg->highlight_alpha     = get_double(kf, "theme", "highlight_alpha", cfg->highlight_alpha, 0.0, 1.0);
 
-    char *fc = g_key_file_get_string(kf, "theme", "focus_color", &e);
-    if (fc) { cfg->focus_color = parse_color(fc, cfg->focus_color); g_free(fc); }
-    g_clear_error(&e);
-
-    int th = g_key_file_get_integer(kf, "theme", "titlebar_height", &e);
-    if (!e) cfg->titlebar_height = th;
-    g_clear_error(&e);
-
-    int fm = g_key_file_get_integer(kf, "theme", "frame_margin", &e);
-    if (!e) cfg->frame_margin = fm;
-    g_clear_error(&e);
-
-    int sr = g_key_file_get_integer(kf, "theme", "small_radius", &e);
-    if (!e) cfg->small_radius = sr;
-    g_clear_error(&e);
-
-    double ga = g_key_file_get_double(kf, "theme", "gloss_alpha", &e);
-    if (!e) cfg->gloss_alpha = ga;
-    g_clear_error(&e);
-
-    int rp = g_key_file_get_integer(kf, "theme", "resize_padding", &e);
-    if (!e) cfg->resize_padding = rp;
-    g_clear_error(&e);
-
-    double pta = g_key_file_get_double(kf, "theme", "panel_tint_alpha", &e);
-    if (!e) cfg->panel_tint_alpha = pta;
-    g_clear_error(&e);
-
-    int pbd = g_key_file_get_integer(kf, "theme", "panel_blur_downscale", &e);
-    if (!e) cfg->panel_blur_downscale = pbd;
-    g_clear_error(&e);
-
-    double lta = g_key_file_get_double(kf, "theme", "launcher_tint_alpha", &e);
-    if (!e) cfg->launcher_tint_alpha = lta;
-    g_clear_error(&e);
-
-    char *ttc = g_key_file_get_string(kf, "theme", "titlebar_text_color", &e);
-    if (ttc) { cfg->titlebar_text_color = parse_color(ttc, cfg->titlebar_text_color); g_free(ttc); }
-    g_clear_error(&e);
-
-    int ph = g_key_file_get_integer(kf, "theme", "panel_height", &e);
-    if (!e) cfg->panel_height = ph;
-    g_clear_error(&e);
-
-    int cr = g_key_file_get_integer(kf, "theme", "corner_radius", &e);
-    if (!e) cfg->corner_radius = cr;
-    g_clear_error(&e);
-
-    double tr = g_key_file_get_double(kf, "theme", "tint_r", &e);
-    if (!e) cfg->tint_r = tr;
-    g_clear_error(&e);
-
-    double tg = g_key_file_get_double(kf, "theme", "tint_g", &e);
-    if (!e) cfg->tint_g = tg;
-    g_clear_error(&e);
-
-    double tb = g_key_file_get_double(kf, "theme", "tint_b", &e);
-    if (!e) cfg->tint_b = tb;
-    g_clear_error(&e);
-
-    double ta = g_key_file_get_double(kf, "theme", "tint_alpha", &e);
-    if (!e) cfg->tint_alpha = ta;
-    g_clear_error(&e);
-
-    double ba = g_key_file_get_double(kf, "theme", "border_alpha", &e);
-    if (!e) cfg->border_alpha = ba;
-    g_clear_error(&e);
-
-    double ha = g_key_file_get_double(kf, "theme", "highlight_alpha", &e);
-    if (!e) cfg->highlight_alpha = ha;
-    g_clear_error(&e);
-
-    int bd = g_key_file_get_integer(kf, "theme", "blur_downscale", &e);
-    if (!e && bd >= 1) cfg->blur_downscale = bd;
-    g_clear_error(&e);
-
-    char *pos = g_key_file_get_string(kf, "panel", "position", &e);
-    if (pos) {
-        cfg->panel_position = (g_ascii_strcasecmp(pos, "bottom") == 0)
+    char *position = g_key_file_get_string(kf, "panel", "position", NULL);
+    if (position) {
+        cfg->panel_position = (g_ascii_strcasecmp(position, "bottom") == 0)
             ? NOCO_PANEL_BOTTOM : NOCO_PANEL_TOP;
-        g_free(pos);
     }
-    g_clear_error(&e);
+    g_free(position);
 
-    char *launcher_cmd = g_key_file_get_string(kf, "bindings", "launcher_cmd", &e);
-    if (launcher_cmd) {
-        g_strlcpy(cfg->launcher_cmd, launcher_cmd, sizeof(cfg->launcher_cmd));
-        g_free(launcher_cmd);
-    }
-    g_clear_error(&e);
+    get_string(kf, "bindings", "launcher_cmd", cfg->launcher_cmd, sizeof(cfg->launcher_cmd));
+    get_string(kf, "bindings", "terminal_cmd", cfg->terminal_cmd, sizeof(cfg->terminal_cmd));
+    get_string(kf, "bindings", "lock_cmd", cfg->lock_cmd, sizeof(cfg->lock_cmd));
+    get_string(kf, "bindings", "power_cmd", cfg->power_cmd, sizeof(cfg->power_cmd));
 
-    char *terminal_cmd = g_key_file_get_string(kf, "bindings", "terminal_cmd", &e);
-    if (terminal_cmd) {
-        g_strlcpy(cfg->terminal_cmd, terminal_cmd, sizeof(cfg->terminal_cmd));
-        g_free(terminal_cmd);
-    }
-    g_clear_error(&e);
+    cfg->notif_width              = get_int(kf, "notifications", "width", cfg->notif_width, 120, 1000);
+    cfg->notif_default_timeout_ms = get_int(kf, "notifications", "default_timeout_ms", cfg->notif_default_timeout_ms, 0, 600000);
+    cfg->notif_margin             = get_int(kf, "notifications", "margin", cfg->notif_margin, 0, 200);
+    cfg->notif_spacing            = get_int(kf, "notifications", "spacing", cfg->notif_spacing, 0, 100);
+    get_string(kf, "notifications", "position", cfg->notif_position, sizeof(cfg->notif_position));
 
-    int nw = g_key_file_get_integer(kf, "notifications", "width", &e);
-    if (!e) cfg->notif_width = nw;
-    g_clear_error(&e);
-
-    int nt = g_key_file_get_integer(kf, "notifications", "default_timeout_ms", &e);
-    if (!e) cfg->notif_default_timeout_ms = nt;
-    g_clear_error(&e);
-
-    int nm = g_key_file_get_integer(kf, "notifications", "margin", &e);
-    if (!e) cfg->notif_margin = nm;
-    g_clear_error(&e);
-
-    int ns = g_key_file_get_integer(kf, "notifications", "spacing", &e);
-    if (!e) cfg->notif_spacing = ns;
-    g_clear_error(&e);
-
-    char *npos = g_key_file_get_string(kf, "notifications", "position", &e);
-    if (npos) {
-        g_strlcpy(cfg->notif_position, npos, sizeof(cfg->notif_position));
-        g_free(npos);
-    }
-    g_clear_error(&e);
-
-    char *lock_cmd = g_key_file_get_string(kf, "bindings", "lock_cmd", &e);
-    if (lock_cmd) {
-        g_strlcpy(cfg->lock_cmd, lock_cmd, sizeof(cfg->lock_cmd));
-        g_free(lock_cmd);
-    }
-    g_clear_error(&e);
-
-    char *power_cmd = g_key_file_get_string(kf, "bindings", "power_cmd", &e);
-    if (power_cmd) {
-        g_strlcpy(cfg->power_cmd, power_cmd, sizeof(cfg->power_cmd));
-        g_free(power_cmd);
-    }
-    g_clear_error(&e);
-
-    char *pinned = g_key_file_get_string(kf, "taskbar", "pinned_apps", &e);
-    if (pinned) {
-        g_strlcpy(cfg->pinned_apps, pinned, sizeof(cfg->pinned_apps));
-        g_free(pinned);
-    }
-    g_clear_error(&e);
+    get_string(kf, "taskbar", "pinned_apps", cfg->pinned_apps, sizeof(cfg->pinned_apps));
 
     g_key_file_free(kf);
     g_free(path);
 }
 
 void noco_config_set_pinned_apps(const char *pinned_apps) {
-    const char *xdg = g_get_user_config_dir();
-    char *dir = g_build_filename(xdg, "noco", NULL);
+    char *dir = g_build_filename(g_get_user_config_dir(), "noco", NULL);
     g_mkdir_with_parents(dir, 0755);
     char *path = g_build_filename(dir, "noco.conf", NULL);
     g_free(dir);
 
     GKeyFile *kf = g_key_file_new();
-    g_key_file_load_from_file(kf, path, G_KEY_FILE_NONE, NULL);
+    GError *err = NULL;
+
+    /* Comments are kept so that pinning an app does not wipe the user's
+     * notes. A file that exists but cannot be parsed is left alone: saving
+     * over it would replace the whole config with a single section. */
+    if (!g_key_file_load_from_file(kf, path, G_KEY_FILE_KEEP_COMMENTS, &err)) {
+        if (!g_error_matches(err, G_FILE_ERROR, G_FILE_ERROR_NOENT)) {
+            g_printerr("noco: not saving pinned apps, cannot read %s: %s\n",
+                path, err->message);
+            g_error_free(err);
+            g_key_file_free(kf);
+            g_free(path);
+            return;
+        }
+        g_error_free(err);
+        err = NULL;
+    }
+
     g_key_file_set_string(kf, "taskbar", "pinned_apps", pinned_apps);
-    g_key_file_save_to_file(kf, path, NULL);
+    if (!g_key_file_save_to_file(kf, path, &err)) {
+        g_printerr("noco: could not save %s: %s\n", path, err->message);
+        g_error_free(err);
+    }
 
     g_key_file_free(kf);
     g_free(path);

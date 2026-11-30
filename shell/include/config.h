@@ -25,7 +25,7 @@ typedef struct {
     int panel_blur_downscale;
     double launcher_tint_alpha;
 
-    char pinned_apps[1024];
+    char pinned_apps[4096];
 
     int panel_height;
     int corner_radius;

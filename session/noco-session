@@ -1,11 +1,24 @@
 #!/bin/sh
+# Starts the window manager, then the helpers that depend on it. The session
+# lasts exactly as long as the window manager does.
 
 noco-wm &
 WM_PID=$!
 
+# Give the window manager a moment to claim the root window before the
+# panel and notification daemon go looking for it.
 sleep 0.3
 
 noco-notifyd &
+NOTIFYD_PID=$!
 noco-panel &
+PANEL_PID=$!
 
 wait "$WM_PID"
+STATUS=$?
+
+# The window manager is gone, so stop the helpers rather than leaving them
+# running into the next login.
+kill "$NOTIFYD_PID" "$PANEL_PID" 2>/dev/null || true
+
+exit "$STATUS"

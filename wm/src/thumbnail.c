@@ -9,17 +9,30 @@
 #define NOCO_THUMB_MAX_W 240
 #define NOCO_THUMB_MAX_H 160
 
+/* Thumbnails live in the per-user runtime directory (GLib falls back to the
+ * user cache directory when there is none), created private to the user. If
+ * the path does not fit the buffer it is left empty and no thumbnail is made. */
 void thumbnail_path_for(Window win, char *buf, size_t buflen) {
-    const char *dir = g_get_user_runtime_dir();
-    if (!dir) dir = "/tmp";
-    char dirpath[256];
-    snprintf(dirpath, sizeof(dirpath), "%s/noco-thumbs", dir);
-    g_mkdir_with_parents(dirpath, 0700);
-    snprintf(buf, buflen, "%s/0x%lx.png", dirpath, (unsigned long)win);
+    char *dir = g_build_filename(g_get_user_runtime_dir(), "noco-thumbs", NULL);
+    g_mkdir_with_parents(dir, 0700);
+
+    char *name = g_strdup_printf("0x%lx.png", (unsigned long)win);
+    char *path = g_build_filename(dir, name, NULL);
+
+    if (strlen(path) < buflen) {
+        g_strlcpy(buf, path, buflen);
+    } else {
+        buf[0] = '\0';
+    }
+
+    g_free(path);
+    g_free(name);
+    g_free(dir);
 }
 
 void capture_client_thumbnail(WmState *wm, Client *c) {
     XWindowAttributes attr;
+    if (c->thumb_path[0] == '\0') return;
     if (!XGetWindowAttributes(wm->dpy, c->win, &attr)) return;
     if (attr.map_state != IsViewable) return;
     if (attr.width <= 0 || attr.height <= 0) return;

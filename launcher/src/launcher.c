@@ -9,6 +9,7 @@
 #include "render.h"
 #include "shape.h"
 #include "theme_css.h"
+#include "monitor.h"
 
 #define MENU_WIDTH 460
 #define MENU_HEIGHT 520
@@ -149,6 +150,14 @@ static void toggle_pin(Launcher *l, const char *app_id) {
     if (!removed) {
         if (out->len > 0) g_string_append_c(out, ';');
         g_string_append(out, app_id);
+    }
+
+    /* Refuse to store a list that no longer fits. Truncating it would cut
+     * the last app id in half and pin something that does not exist. */
+    if (out->len >= sizeof(l->cfg.pinned_apps)) {
+        g_printerr("noco-launcher: too many pinned apps, not pinning %s\n", app_id);
+        g_string_free(out, TRUE);
+        return;
     }
 
     g_strlcpy(l->cfg.pinned_apps, out->str, sizeof(l->cfg.pinned_apps));
@@ -408,8 +417,7 @@ int main(int argc, char **argv) {
     if (visual) gtk_widget_set_visual(l.window, visual);
 
     GdkRectangle geom;
-    gdk_monitor_get_geometry(
-        gdk_display_get_primary_monitor(gdk_display_get_default()), &geom);
+    noco_primary_monitor_geometry(&geom);
 
     l.win_w = MENU_WIDTH;
     l.win_h = MENU_HEIGHT;

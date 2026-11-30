@@ -1,60 +1,56 @@
-#include <stdlib.h>
-#include <unistd.h>
-#include <signal.h>
 #include <X11/Xatom.h>
 #include "singleton.h"
+#include "spawn.h"
+#include "xprop.h"
 
+static int ignore_x_error(Display *dpy, XErrorEvent *ev) {
+    (void)dpy;
+    (void)ev;
+    return 0;
+}
+
+/* Probes the window with errors temporarily swallowed. Without this, asking
+ * about a window that has just vanished would trigger the program's X error
+ * handler, which for many programs means exiting. */
 static int window_still_valid(Display *dpy, Window win) {
     XWindowAttributes attr;
-    return XGetWindowAttributes(dpy, win, &attr) != 0;
+
+    XSync(dpy, False);
+    XErrorHandler previous = XSetErrorHandler(ignore_x_error);
+    Status ok = XGetWindowAttributes(dpy, win, &attr);
+    XSync(dpy, False);
+    XSetErrorHandler(previous);
+
+    return ok != 0;
+}
+
+static void request_close(Display *dpy, Window win) {
+    XEvent ev = {0};
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = win;
+    ev.xclient.message_type = XInternAtom(dpy, "WM_PROTOCOLS", False);
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = (long)XInternAtom(dpy, "WM_DELETE_WINDOW", False);
+    ev.xclient.data.l[1] = CurrentTime;
+    XSendEvent(dpy, win, False, NoEventMask, &ev);
+    XFlush(dpy);
 }
 
 int noco_toggle_singleton(Display *dpy, Window root, const char *atom_name,
         const char *spawn_cmd) {
     Atom atom = XInternAtom(dpy, atom_name, False);
-    Atom actual_type;
-    int actual_format;
-    unsigned long nitems, bytes_after;
-    unsigned char *data = NULL;
-    Window existing = None;
+    unsigned long existing = None;
 
-    if (XGetWindowProperty(dpy, root, atom, 0, 1, False, XA_WINDOW,
-            &actual_type, &actual_format, &nitems, &bytes_after,
-            &data) == Success && data) {
-        existing = *(Window *)data;
-        XFree(data);
-    }
-
-    if (existing != None && window_still_valid(dpy, existing)) {
-        Atom wm_protocols = XInternAtom(dpy, "WM_PROTOCOLS", False);
-        Atom wm_delete_window = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
-
-        XEvent ev = {0};
-        ev.xclient.type = ClientMessage;
-        ev.xclient.window = existing;
-        ev.xclient.message_type = wm_protocols;
-        ev.xclient.format = 32;
-        ev.xclient.data.l[0] = (long)wm_delete_window;
-        ev.xclient.data.l[1] = CurrentTime;
-        XSendEvent(dpy, existing, False, NoEventMask, &ev);
-        XFlush(dpy);
+    if (noco_get_single32(dpy, root, atom, XA_WINDOW, &existing) &&
+            window_still_valid(dpy, (Window)existing)) {
+        request_close(dpy, (Window)existing);
         return 1;
     }
 
-    /* The property pointed at a window that's already gone (closed via
-     * some other path, or mid-teardown). Clear the stale marker so we
-     * don't keep tripping this branch, then fall through and spawn. */
-    if (existing != None) {
-        XDeleteProperty(dpy, root, atom);
-    }
+    /* Either nothing is registered, or the registered window is already
+     * gone. Clear any stale marker and start a fresh instance. */
+    if (existing != None) XDeleteProperty(dpy, root, atom);
 
-    pid_t pid = fork();
-    if (pid == 0) {
-        setsid();
-        execlp("/bin/sh", "/bin/sh", "-c", spawn_cmd, (char *)NULL);
-        _exit(127);
-    } else if (pid > 0) {
-        signal(SIGCHLD, SIG_IGN);
-    }
+    noco_spawn(spawn_cmd);
     return 0;
 }

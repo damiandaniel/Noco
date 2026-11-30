@@ -15,7 +15,6 @@ typedef struct {
 
 void wallpaper_cache_init(WallpaperCache *wc, Display *dpy, Window root);
 int wallpaper_cache_refresh(WallpaperCache *wc);
-cairo_surface_t *wallpaper_sample_region(WallpaperCache *wc, int x, int y, int w, int h);
 cairo_surface_t *wallpaper_sample_blurred(WallpaperCache *wc, int x, int y, int w, int h, int downscale);
 void wallpaper_cache_free(WallpaperCache *wc);
 

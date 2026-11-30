@@ -49,8 +49,37 @@ static int is_switcher_mod_keycode(WmState *wm, KeyCode kc) {
     return 0;
 }
 
-static void get_window_title(WmState *wm, Client *c, char *buf, size_t buflen) {
-    noco_get_window_title(wm->dpy, c->win, buf, buflen);
+/* Paints a client's saved thumbnail scaled to fit inside its card. Windows
+ * without a usable thumbnail get a plain placeholder instead. */
+static void draw_card_thumbnail(cairo_t *cr, const Client *c, double area_h) {
+    cairo_surface_t *thumb = c->has_thumb
+        ? cairo_image_surface_create_from_png(c->thumb_path) : NULL;
+    int tw = 0, th = 0;
+
+    if (thumb && cairo_surface_status(thumb) == CAIRO_STATUS_SUCCESS) {
+        tw = cairo_image_surface_get_width(thumb);
+        th = cairo_image_surface_get_height(thumb);
+    }
+
+    if (tw > 0 && th > 0) {
+        double scale = (CARD_W - 16) / (double)tw;
+        if ((area_h - 8) / (double)th < scale) scale = (area_h - 8) / (double)th;
+        double ox = (CARD_W - tw * scale) / 2.0;
+        double oy = 8 + (area_h - 8 - th * scale) / 2.0;
+
+        cairo_save(cr);
+        cairo_translate(cr, ox, oy);
+        cairo_scale(cr, scale, scale);
+        cairo_set_source_surface(cr, thumb, 0, 0);
+        cairo_paint(cr);
+        cairo_restore(cr);
+    } else {
+        cairo_set_source_rgba(cr, 1, 1, 1, 0.08);
+        cairo_rectangle(cr, 8, 8, CARD_W - 16, area_h - 8);
+        cairo_fill(cr);
+    }
+
+    if (thumb) cairo_surface_destroy(thumb);
 }
 
 static void switcher_draw(WmState *wm) {
@@ -79,32 +108,10 @@ static void switcher_draw(WmState *wm) {
         cairo_set_source_rgba(cr, 1, 1, 1, selected ? 0.14 : 0.05);
         cairo_fill(cr);
 
-        double thumb_area_h = CARD_H - 30;
-        if (c->has_thumb) {
-            cairo_surface_t *thumb = cairo_image_surface_create_from_png(c->thumb_path);
-            if (cairo_surface_status(thumb) == CAIRO_STATUS_SUCCESS) {
-                int tw = cairo_image_surface_get_width(thumb);
-                int th = cairo_image_surface_get_height(thumb);
-                double scale = (CARD_W - 16) / (double)tw;
-                if ((thumb_area_h - 8) / (double)th < scale) scale = (thumb_area_h - 8) / (double)th;
-                double ox = (CARD_W - tw * scale) / 2.0;
-                double oy = 8 + (thumb_area_h - 8 - th * scale) / 2.0;
-                cairo_save(cr);
-                cairo_translate(cr, ox, oy);
-                cairo_scale(cr, scale, scale);
-                cairo_set_source_surface(cr, thumb, 0, 0);
-                cairo_paint(cr);
-                cairo_restore(cr);
-            }
-            cairo_surface_destroy(thumb);
-        } else {
-            cairo_set_source_rgba(cr, 1, 1, 1, 0.08);
-            cairo_rectangle(cr, 8, 8, CARD_W - 16, thumb_area_h - 8);
-            cairo_fill(cr);
-        }
+        draw_card_thumbnail(cr, c, CARD_H - 30);
 
         char title[128];
-        get_window_title(wm, c, title, sizeof(title));
+        noco_get_window_title(wm->dpy, c->win, title, sizeof(title));
         cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
         cairo_set_font_size(cr, 12);
         cairo_set_source_rgba(cr, 1, 1, 1, 0.9);
@@ -128,6 +135,7 @@ void switcher_begin(WmState *wm, int forward) {
     if (count == 0) return;
 
     wm->switcher_list = malloc(sizeof(Client *) * count);
+    if (!wm->switcher_list) return;
     int i = 0, focused_index = 0;
     for (Client *c = wm->clients; c; c = c->next) {
         if (c->workspace == wm->active_workspace && !c->minimized) {
@@ -162,7 +170,17 @@ void switcher_begin(WmState *wm, int forward) {
     XSync(wm->dpy, False);
 
     compute_mod_keycodes(wm);
-    XGrabKeyboard(wm->dpy, wm->root, False, GrabModeAsync, GrabModeAsync, CurrentTime);
+
+    /* Without the keyboard grab the release of the modifier key never
+     * reaches us, and the switcher would stay on screen indefinitely. */
+    if (XGrabKeyboard(wm->dpy, wm->root, False, GrabModeAsync, GrabModeAsync,
+            CurrentTime) != GrabSuccess) {
+        XDestroyWindow(wm->dpy, wm->switcher_win);
+        free(wm->switcher_list);
+        wm->switcher_list = NULL;
+        wm->switcher_count = 0;
+        return;
+    }
 
     wm->switcher_active = 1;
     switcher_draw(wm);
@@ -211,5 +229,18 @@ void switcher_handle_keyrelease(WmState *wm, XKeyEvent *ev) {
 void switcher_handle_expose(WmState *wm, XExposeEvent *ev) {
     if (wm->switcher_active && ev->window == wm->switcher_win) {
         switcher_draw(wm);
+    }
+}
+
+/* Called when a client goes away. The switcher keeps raw client pointers, so
+ * if the closing window is one of them the whole switcher is dismissed. */
+void switcher_forget_client(WmState *wm, Client *c) {
+    if (!wm->switcher_active) return;
+
+    for (int i = 0; i < wm->switcher_count; i++) {
+        if (wm->switcher_list[i] == c) {
+            switcher_end(wm, 0);
+            return;
+        }
     }
 }

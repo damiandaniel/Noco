@@ -7,6 +7,14 @@
 #include "render.h"
 #include "shape.h"
 #include "theme_css.h"
+#include "monitor.h"
+
+/* Any program on the session bus may send notifications, so the number of
+ * popups and the amount of text each one carries are bounded. */
+#define MAX_POPUPS 8
+#define MAX_SUMMARY_CHARS 200
+#define MAX_BODY_CHARS 1000
+#define MAX_ICON_NAME_CHARS 128
 
 typedef struct {
     guint32 id;
@@ -66,8 +74,7 @@ static const char *introspection_xml =
 
 static void reflow_popups(NotifyDaemon *d) {
     GdkRectangle geom;
-    gdk_monitor_get_geometry(
-        gdk_display_get_primary_monitor(gdk_display_get_default()), &geom);
+    noco_primary_monitor_geometry(&geom);
 
     int is_right = strstr(d->cfg.notif_position, "right") != NULL;
     int is_top = strstr(d->cfg.notif_position, "top") != NULL;
@@ -192,8 +199,6 @@ static NotifPopup *create_popup(NotifyDaemon *d, guint32 id, const char *app_nam
     gtk_overlay_add_overlay(GTK_OVERLAY(overlay), hbox);
     gtk_container_add(GTK_CONTAINER(p->window), overlay);
 
-    GtkWidget *ebox = gtk_event_box_new();
-    (void)ebox;
     g_signal_connect(p->window, "button-press-event", G_CALLBACK(on_popup_click), p);
     gtk_widget_add_events(p->window, GDK_BUTTON_PRESS_MASK);
 
@@ -211,6 +216,13 @@ static NotifPopup *create_popup(NotifyDaemon *d, guint32 id, const char *app_nam
     }
 
     return p;
+}
+
+/* Returns a copy of s cut to at most max_chars characters. */
+static char *limit_text(const char *s, glong max_chars) {
+    const char *end = s;
+    for (glong i = 0; i < max_chars && *end; i++) end = g_utf8_next_char(end);
+    return g_strndup(s, end - s);
 }
 
 static void handle_method_call(
@@ -234,14 +246,30 @@ static void handle_method_call(
         g_variant_iter_free(actions_iter);
         g_variant_iter_free(hints_iter);
 
-        guint32 id = replaces_id != 0 ? replaces_id : d->next_id++;
-        NotifPopup *existing = find_popup(d, id);
+        /* Replacing is only meaningful for a popup that still exists. An
+         * unknown replaces_id gets a fresh id, so callers cannot pick ids
+         * that collide with ones handed out later. */
+        guint32 id = replaces_id;
+        NotifPopup *existing = replaces_id ? find_popup(d, replaces_id) : NULL;
         if (existing) destroy_popup(d, existing);
+        else id = d->next_id++;
+
+        while (g_list_length(d->popups) >= MAX_POPUPS) {
+            destroy_popup(d, d->popups->data);
+        }
+
+        char *short_summary = limit_text(*summary ? summary : app_name, MAX_SUMMARY_CHARS);
+        char *short_body = limit_text(body, MAX_BODY_CHARS);
+        char *short_icon = limit_text(app_icon, MAX_ICON_NAME_CHARS);
 
         int timeout_ms = expire_timeout > 0 ? expire_timeout : d->cfg.notif_default_timeout_ms;
-        NotifPopup *p = create_popup(d, id, app_name, app_icon, summary, body, timeout_ms);
+        NotifPopup *p = create_popup(d, id, short_summary, short_icon, short_summary, short_body, timeout_ms);
         d->popups = g_list_append(d->popups, p);
         reflow_popups(d);
+
+        g_free(short_summary);
+        g_free(short_body);
+        g_free(short_icon);
 
         g_dbus_method_invocation_return_value(invocation, g_variant_new("(u)", id));
     } else if (g_strcmp0(method_name, "CloseNotification") == 0) {
@@ -275,6 +303,7 @@ static void on_bus_acquired(GDBusConnection *conn, const gchar *name, gpointer u
 static void on_name_lost(GDBusConnection *conn, const gchar *name, gpointer user_data) {
     (void)conn; (void)user_data;
     g_printerr("noco-notifyd: could not own %s, another notification daemon running?\n", name);
+    gtk_main_quit();
 }
 
 static void apply_css(const NocoConfig *cfg) {
@@ -303,6 +332,10 @@ int main(int argc, char **argv) {
     wallpaper_cache_init(&d.wc, d.dpy, d.root);
 
     d.introspection = g_dbus_node_info_new_for_xml(introspection_xml, NULL);
+    if (!d.introspection) {
+        g_printerr("noco-notifyd: invalid D-Bus interface description\n");
+        return 1;
+    }
 
     d.owner_id = g_bus_own_name(G_BUS_TYPE_SESSION, "org.freedesktop.Notifications",
         G_BUS_NAME_OWNER_FLAGS_NONE, on_bus_acquired, NULL, on_name_lost, &d, NULL);

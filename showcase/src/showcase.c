@@ -25,6 +25,7 @@
 #include <X11/Xutil.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include "singleton.h"
+#include "spawn.h"
 
 typedef struct {
     Display *dpy;
@@ -33,17 +34,6 @@ typedef struct {
     char outdir[512];
     int shot_index;
 } Showcase;
-
-static void spawn_cmd(const char *cmd) {
-    pid_t pid = fork();
-    if (pid == 0) {
-        setsid();
-        execlp("/bin/sh", "/bin/sh", "-c", cmd, (char *)NULL);
-        _exit(127);
-    } else if (pid > 0) {
-        signal(SIGCHLD, SIG_IGN);
-    }
-}
 
 static void msleep(int ms) {
     struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
@@ -159,9 +149,9 @@ int main(int argc, char **argv) {
      *    list and window decorations show up in later shots. These
      *    are ordinary terminals, nothing showcase-specific about
      *    them, so what you see is real window chrome. */
-    spawn_cmd("x-terminal-emulator -e sh -c 'echo Noco demo window; sleep 300' 2>/dev/null || xterm -e sh -c 'echo Noco demo window; sleep 300'");
+    noco_spawn("x-terminal-emulator -e sh -c 'echo Noco demo window; sleep 300' 2>/dev/null || xterm -e sh -c 'echo Noco demo window; sleep 300'");
     msleep(700);
-    spawn_cmd("x-terminal-emulator -e sh -c 'echo Second window; sleep 300' 2>/dev/null || xterm -e sh -c 'echo Second window; sleep 300'");
+    noco_spawn("x-terminal-emulator -e sh -c 'echo Second window; sleep 300' 2>/dev/null || xterm -e sh -c 'echo Second window; sleep 300'");
     msleep(700);
     take_screenshot(&s, "desktop-with-windows");
 

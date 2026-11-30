@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <X11/Xatom.h>
 #include "wm.h"
 #include "shape.h"
@@ -49,6 +50,7 @@ Client *client_create(WmState *wm, Window w) {
     int tb = wm->cfg.titlebar_height;
 
     Client *c = calloc(1, sizeof(Client));
+    if (!c) return NULL;
     c->win = w;
     c->x = attr.x;
     c->y = attr.y;
@@ -113,8 +115,27 @@ static void client_unlink(WmState *wm, Client *c) {
     if (wm->focused == c) wm->focused = NULL;
 }
 
+/* Drops every pointer the window manager keeps to a client that is about to
+ * be freed. An application can close its window at any moment, including
+ * halfway through a drag or while the Alt-Tab switcher is open, and a stale
+ * pointer in either place would be used after free. */
+static void release_references(WmState *wm, Client *c) {
+    if (wm->drag_client == c) {
+        outline_end(wm);
+        XUngrabPointer(wm->dpy, CurrentTime);
+        wm->drag_active = 0;
+        wm->drag_mode = DRAG_NONE;
+        wm->drag_edges = EDGE_NONE;
+        wm->drag_client = NULL;
+    }
+    if (wm->last_titlebar_click_client == c) wm->last_titlebar_click_client = NULL;
+    switcher_forget_client(wm, c);
+}
+
 void client_destroy(WmState *wm, Client *c) {
+    release_references(wm, c);
     client_unlink(wm, c);
+    if (c->has_thumb) unlink(c->thumb_path);
     XUnmapWindow(wm->dpy, c->frame);
     XReparentWindow(wm->dpy, c->win, wm->root, c->x, c->y);
     XDestroyWindow(wm->dpy, c->frame);
