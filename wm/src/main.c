@@ -17,21 +17,14 @@ static void set_default_cursor(WmState *wm) {
 
     wm->cursor_move = XCreateFontCursor(wm->dpy, XC_fleur);
     wm->cursor_resize = XCreateFontCursor(wm->dpy, XC_sizing);
+    wm->cursor_resize_n = XCreateFontCursor(wm->dpy, XC_top_side);
+    wm->cursor_resize_nw = XCreateFontCursor(wm->dpy, XC_top_left_corner);
+    wm->cursor_resize_ne = XCreateFontCursor(wm->dpy, XC_top_right_corner);
     wm->cursor_resize_w = XCreateFontCursor(wm->dpy, XC_left_side);
     wm->cursor_resize_e = XCreateFontCursor(wm->dpy, XC_right_side);
     wm->cursor_resize_s = XCreateFontCursor(wm->dpy, XC_bottom_side);
     wm->cursor_resize_sw = XCreateFontCursor(wm->dpy, XC_bottom_left_corner);
     wm->cursor_resize_se = XCreateFontCursor(wm->dpy, XC_bottom_right_corner);
-}
-
-static void set_outline_gc(WmState *wm) {
-    XGCValues gcv;
-    gcv.function = GXxor;
-    gcv.foreground = WhitePixel(wm->dpy, wm->screen) ^ BlackPixel(wm->dpy, wm->screen);
-    gcv.line_width = 2;
-    gcv.subwindow_mode = IncludeInferiors;
-    wm->outline_gc = XCreateGC(wm->dpy, wm->root,
-        GCFunction | GCForeground | GCLineWidth | GCSubwindowMode, &gcv);
 }
 
 static void set_default_wallpaper(WmState *wm) {
@@ -185,7 +178,7 @@ int main(void) {
     wm->work_h = wm->screen_h;
 
     set_default_cursor(wm);
-    set_outline_gc(wm);
+    outline_init(wm);
     set_default_wallpaper(wm);
     wallpaper_cache_init(&wm->wc, wm->dpy, wm->root);
     grab_keys(wm);

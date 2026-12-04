@@ -47,6 +47,8 @@ typedef struct Client {
     int has_thumb;
     int hovered_button;
     int hovered_edges;
+    Window hovered_win;
+    Window handle[4];
     struct Client *next;
 } Client;
 
@@ -68,13 +70,16 @@ typedef struct {
     Client *drag_client;
     int drag_start_x, drag_start_y;
     int drag_orig_x, drag_orig_y, drag_orig_w, drag_orig_h;
-    GC outline_gc;
+    Window outline_win[4];
     int outline_active;
     int outline_x, outline_y, outline_w, outline_h;
     Time last_titlebar_click_time;
     Client *last_titlebar_click_client;
     Cursor cursor_move;
     Cursor cursor_resize;
+    Cursor cursor_resize_n;
+    Cursor cursor_resize_nw;
+    Cursor cursor_resize_ne;
     Cursor cursor_resize_w;
     Cursor cursor_resize_e;
     Cursor cursor_resize_s;
@@ -110,9 +115,13 @@ Client *client_create(WmState *wm, Window w);
 void client_destroy(WmState *wm, Client *c);
 Client *client_find(WmState *wm, Window w);
 Client *client_find_by_frame(WmState *wm, Window frame);
+Client *client_find_by_handle(WmState *wm, Window handle);
+void client_show_frame(WmState *wm, Client *c);
+void client_hide_frame(WmState *wm, Client *c);
 void client_focus(WmState *wm, Client *c);
 void client_close(WmState *wm, Client *c);
 void client_move_resize(WmState *wm, Client *c, int x, int y, int w, int h);
+void client_min_size(WmState *wm, int *min_w, int *min_h);
 void client_clamp_geometry(WmState *wm, int *x, int *y, int *w, int *h);
 void client_snap(WmState *wm, Client *c, SnapState snap);
 void client_toggle_maximize(WmState *wm, Client *c);
@@ -141,7 +150,6 @@ void set_current_desktop_property(WmState *wm);
 
 void grab_keys(WmState *wm);
 void grab_buttons(WmState *wm, Window win);
-void client_update_focus_grab(WmState *wm, Client *c);
 
 void capture_client_thumbnail(WmState *wm, Client *c);
 void thumbnail_path_for(Window win, char *buf, size_t buflen);
@@ -155,8 +163,10 @@ void switcher_handle_expose(WmState *wm, XExposeEvent *ev);
 void switcher_forget_client(WmState *wm, Client *c);
 
 void redraw_decorations(WmState *wm, Client *c);
+void frame_grab_sizes(WmState *wm, int *side, int *top);
 int hit_test_frame(WmState *wm, Client *c, int lx, int ly, int *out_edges);
 
+void outline_init(WmState *wm);
 void outline_begin(WmState *wm, int x, int y, int w, int h);
 void outline_update(WmState *wm, int x, int y, int w, int h);
 void outline_end(WmState *wm);

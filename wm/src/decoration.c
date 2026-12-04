@@ -23,26 +23,56 @@ static void button_rects(WmState *wm, Client *c, int rects[3][4]) {
     rects[2][0] = right; rects[2][1] = y; rects[2][2] = BTN_SIZE; rects[2][3] = BTN_SIZE;
 }
 
+/* Resize zones, in pixels. The grab area on the sides is as wide as the
+ * visible frame border plus the invisible padding. The top edge only gets a
+ * thin strip so it does not swallow the title bar buttons. Corners are
+ * L-shaped: a stretch along both neighbouring edges counts as the corner,
+ * which makes them far easier to hit than a square. */
+#define MIN_SIDE_GRAB 8
+#define TOP_GRAB 4
+#define CORNER_ARM_EXTRA 14
+
+/* Width of the resize zone along the left, right and bottom edges, and
+ * its height along the top edge. Both are measured from the outer edge of
+ * the padded frame. */
+void frame_grab_sizes(WmState *wm, int *side, int *top) {
+    int pad = wm->cfg.resize_padding;
+    *side = pad + wm->cfg.frame_margin;
+    if (*side < MIN_SIDE_GRAB) *side = MIN_SIDE_GRAB;
+    *top = pad + TOP_GRAB;
+}
+
+/* lx and ly are relative to the top left corner of the padded frame. */
 int hit_test_frame(WmState *wm, Client *c, int lx, int ly, int *out_edges) {
     int tb = wm->cfg.titlebar_height;
-    int m = wm->cfg.frame_margin;
     int pad = wm->cfg.resize_padding;
+    int side, top;
+    frame_grab_sizes(wm, &side, &top);
+    int arm = side + CORNER_ARM_EXTRA;
     int outer_w = c->w + 2 * pad;
-    int outer_h = c->h + pad;
-    *out_edges = EDGE_NONE;
+    int outer_h = c->h + 2 * pad;
+
+    int on_w = lx < side;
+    int on_e = lx >= outer_w - side;
+    int on_n = ly < top;
+    int on_s = ly >= outer_h - side;
 
     int edges = EDGE_NONE;
-    if (lx < pad + m) edges |= EDGE_W;
-    if (lx >= outer_w - pad - m) edges |= EDGE_E;
-    if (ly >= outer_h - pad - m) edges |= EDGE_S;
-
-    if (edges != EDGE_NONE) {
-        *out_edges = edges;
-        return HIT_RESIZE;
+    if (on_w || on_e || on_n || on_s) {
+        int along_x = on_n || on_s;
+        int along_y = on_w || on_e;
+        if (on_w || (along_x && lx < arm)) edges |= EDGE_W;
+        if (on_e || (along_x && lx >= outer_w - arm)) edges |= EDGE_E;
+        if (on_n || (along_y && ly < arm)) edges |= EDGE_N;
+        if (on_s || (along_y && ly >= outer_h - arm)) edges |= EDGE_S;
     }
 
-    if (ly < tb) {
-        int visual_lx = lx - pad;
+    *out_edges = edges;
+    if (edges != EDGE_NONE) return HIT_RESIZE;
+
+    int visual_lx = lx - pad;
+    int visual_ly = ly - pad;
+    if (visual_ly >= 0 && visual_ly < tb) {
         int rects[3][4];
         button_rects(wm, c, rects);
         if (visual_lx >= rects[0][0] && visual_lx < rects[0][0] + rects[0][2]) return HIT_CLOSE;
@@ -77,14 +107,14 @@ static void draw_button_glyph(cairo_t *cr, int type, double cx, double cy, doubl
 void redraw_decorations(WmState *wm, Client *c) {
     int pad = wm->cfg.resize_padding;
     int outer_w = c->w + 2 * pad;
-    int outer_h = c->h + pad;
+    int outer_h = c->h + 2 * pad;
 
     cairo_surface_t *surface = cairo_xlib_surface_create(
         wm->dpy, c->frame, DefaultVisual(wm->dpy, wm->screen), outer_w, outer_h);
     cairo_t *cr = cairo_create(surface);
 
     cairo_save(cr);
-    cairo_translate(cr, pad, 0);
+    cairo_translate(cr, pad, pad);
 
     int focused = (wm->focused == c);
 

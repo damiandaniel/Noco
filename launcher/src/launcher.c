@@ -38,6 +38,17 @@ typedef struct {
     int power_armed;
     guint power_reset_source;
     gboolean closing;
+
+    /* Which apps are visible is decided by a filter over rows that are
+     * built once, instead of rebuilding the list on every keystroke. */
+    GHashTable *app_bucket;
+    char *current_bucket;
+    char *search_text;
+    GList *populate_cursor;
+    guint populate_source;
+
+    /* The blurred glass background, rendered once instead of on every draw. */
+    cairo_surface_t *bg_cache;
 } Launcher;
 
 static const char *bucket_for_xdg_category(const char *cat) {
@@ -95,6 +106,7 @@ static void build_categories(Launcher *l) {
             }
         }
         if (!matched_bucket) matched_bucket = "Other";
+        g_hash_table_insert(l->app_bucket, info, (gpointer)matched_bucket);
 
         Category *cat = find_or_add_category(l, matched_bucket);
         if (cat) cat->apps = g_list_append(cat->apps, info);
@@ -171,6 +183,8 @@ static void on_pin_menu_item(GtkMenuItem *item, gpointer data) {
     toggle_pin(l, app_id);
 }
 
+static void on_pin_menu_deactivate(GtkMenuShell *menu, gpointer data);
+
 static gboolean on_apps_list_button_press(GtkWidget *widget, GdkEventButton *event, gpointer data) {
     Launcher *l = (Launcher *)data;
     if (event->button != 3) return FALSE;
@@ -190,6 +204,7 @@ static gboolean on_apps_list_button_press(GtkWidget *widget, GdkEventButton *eve
     g_object_set_data_full(G_OBJECT(item), "app-id-str", g_strdup(app_id), g_free);
     g_signal_connect(item, "activate", G_CALLBACK(on_pin_menu_item), l);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    g_signal_connect(menu, "deactivate", G_CALLBACK(on_pin_menu_deactivate), l);
     gtk_widget_show_all(menu);
     gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
     return TRUE;
@@ -202,7 +217,7 @@ static void on_app_row_activated(GtkListBox *box, GtkListBoxRow *row, gpointer d
     if (info) launch_app(l, info);
 }
 
-static GtkWidget *build_app_row(GAppInfo *info) {
+static GtkWidget *build_app_row(Launcher *l, GAppInfo *info) {
     GtkWidget *row = gtk_list_box_row_new();
     GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     gtk_widget_set_margin_start(hbox, 8);
@@ -227,25 +242,61 @@ static GtkWidget *build_app_row(GAppInfo *info) {
     gtk_container_add(GTK_CONTAINER(row), hbox);
 
     g_object_set_data_full(G_OBJECT(row), "app-info", g_object_ref(info), g_object_unref);
+    g_object_set_data_full(G_OBJECT(row), "name-lc",
+        g_utf8_strdown(g_app_info_get_display_name(info), -1), g_free);
+    g_object_set_data(G_OBJECT(row), "app-bucket", g_hash_table_lookup(l->app_bucket, info));
     return row;
 }
 
-static void populate_apps_list(Launcher *l, GList *apps) {
-    GList *children = gtk_container_get_children(GTK_CONTAINER(l->apps_list));
-    for (GList *it = children; it; it = it->next) gtk_widget_destroy(GTK_WIDGET(it->data));
-    g_list_free(children);
+/* Rows are created a few at a time while the main loop is idle, so the
+ * window can appear immediately instead of waiting for every app icon to
+ * be looked up. */
+#define ROWS_PER_CHUNK 20
 
-    int shown = 0;
-    for (GList *it = apps; it && shown < 200; it = it->next, shown++) {
-        GtkWidget *row = build_app_row(G_APP_INFO(it->data));
+static gboolean populate_chunk(gpointer data) {
+    Launcher *l = (Launcher *)data;
+
+    for (int i = 0; i < ROWS_PER_CHUNK && l->populate_cursor; i++) {
+        GtkWidget *row = build_app_row(l, G_APP_INFO(l->populate_cursor->data));
         gtk_list_box_insert(GTK_LIST_BOX(l->apps_list), row, -1);
+        gtk_widget_show_all(row);
+        l->populate_cursor = l->populate_cursor->next;
     }
-    gtk_widget_show_all(l->apps_list);
+
+    if (!l->populate_cursor) {
+        l->populate_source = 0;
+        return G_SOURCE_REMOVE;
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void start_populating(Launcher *l) {
+    Category *all = category_by_bucket(l, "All Applications");
+    if (!all) return;
+
+    l->populate_cursor = all->apps;
+    l->populate_source = g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, populate_chunk, l, NULL);
+}
+
+/* A non-empty search looks through all apps, whatever category is
+ * selected. Otherwise only the selected category is shown. */
+static gboolean row_is_visible(GtkListBoxRow *row, gpointer data) {
+    Launcher *l = (Launcher *)data;
+
+    if (l->search_text[0]) {
+        const char *name = g_object_get_data(G_OBJECT(row), "name-lc");
+        return name && strstr(name, l->search_text) != NULL;
+    }
+
+    if (strcmp(l->current_bucket, "All Applications") == 0) return TRUE;
+    const char *bucket = g_object_get_data(G_OBJECT(row), "app-bucket");
+    return bucket && strcmp(bucket, l->current_bucket) == 0;
 }
 
 static void select_category(Launcher *l, const char *bucket) {
-    Category *cat = category_by_bucket(l, bucket);
-    if (cat) populate_apps_list(l, cat->apps);
+    g_free(l->current_bucket);
+    l->current_bucket = g_strdup(bucket);
+    gtk_list_box_invalidate_filter(GTK_LIST_BOX(l->apps_list));
 }
 
 static void on_sidebar_row_activated(GtkListBox *box, GtkListBoxRow *row, gpointer data) {
@@ -256,27 +307,9 @@ static void on_sidebar_row_activated(GtkListBox *box, GtkListBoxRow *row, gpoint
 }
 
 static void apply_search_filter(Launcher *l, const char *text) {
-    if (!text || !*text) {
-        GtkListBoxRow *sel = gtk_list_box_get_selected_row(GTK_LIST_BOX(l->sidebar_list));
-        const char *bucket = sel ? g_object_get_data(G_OBJECT(sel), "bucket") : "All Applications";
-        select_category(l, bucket ? bucket : "All Applications");
-        return;
-    }
-
-    char *needle = g_utf8_strdown(text, -1);
-    Category *all = category_by_bucket(l, "All Applications");
-    GList *matches = NULL;
-
-    for (GList *it = all->apps; it; it = it->next) {
-        GAppInfo *info = G_APP_INFO(it->data);
-        char *hay = g_utf8_strdown(g_app_info_get_display_name(info), -1);
-        if (strstr(hay, needle)) matches = g_list_append(matches, info);
-        g_free(hay);
-    }
-
-    populate_apps_list(l, matches);
-    g_list_free(matches);
-    g_free(needle);
+    g_free(l->search_text);
+    l->search_text = g_utf8_strdown(text ? text : "", -1);
+    gtk_list_box_invalidate_filter(GTK_LIST_BOX(l->apps_list));
 }
 
 static void on_entry_changed(GtkEntry *entry, gpointer data) {
@@ -287,10 +320,14 @@ static void on_entry_changed(GtkEntry *entry, gpointer data) {
 static void on_entry_activate(GtkEntry *entry, gpointer data) {
     (void)entry;
     Launcher *l = (Launcher *)data;
-    GtkListBoxRow *row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(l->apps_list), 0);
-    if (row) {
+    for (int i = 0; ; i++) {
+        GtkListBoxRow *row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(l->apps_list), i);
+        if (!row) return;
+        if (!gtk_widget_get_child_visible(GTK_WIDGET(row))) continue;
+
         GAppInfo *info = g_object_get_data(G_OBJECT(row), "app-info");
         if (info) launch_app(l, info);
+        return;
     }
 }
 
@@ -311,11 +348,23 @@ static gboolean on_key_press(GtkWidget *widget, GdkEventKey *event, gpointer dat
 static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     Launcher *l = (Launcher *)data;
     (void)widget;
-    NocoConfig glass_cfg = l->cfg;
-    glass_cfg.tint_alpha = l->cfg.launcher_tint_alpha;
-    noco_draw_pseudo_transparent(cr, &l->wc, &glass_cfg,
-        l->win_x, l->win_y, l->win_w, l->win_h,
-        l->cfg.corner_radius, NOCO_CORNER_ALL);
+
+    /* Blurring the wallpaper is the expensive part of drawing, and the
+     * result never changes while the menu is open, so it is done once. */
+    if (!l->bg_cache) {
+        NocoConfig glass_cfg = l->cfg;
+        glass_cfg.tint_alpha = l->cfg.launcher_tint_alpha;
+
+        l->bg_cache = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, l->win_w, l->win_h);
+        cairo_t *bg = cairo_create(l->bg_cache);
+        noco_draw_pseudo_transparent(bg, &l->wc, &glass_cfg,
+            l->win_x, l->win_y, l->win_w, l->win_h,
+            l->cfg.corner_radius, NOCO_CORNER_ALL);
+        cairo_destroy(bg);
+    }
+
+    cairo_set_source_surface(cr, l->bg_cache, 0, 0);
+    cairo_paint(cr);
     return FALSE;
 }
 
@@ -327,6 +376,58 @@ static gboolean on_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer d
     l->closing = TRUE;
     gtk_main_quit();
     return FALSE;
+}
+
+/* While the menu is open it holds the pointer, so a click anywhere else on
+ * the screen is delivered to it. A click outside the menu's own rectangle
+ * closes it, like any popup menu. (Without the grab, a click on the bare
+ * desktop never changes focus, so nothing would tell the menu to close.) */
+static void grab_pointer(Launcher *l) {
+    GdkWindow *gdk_win = gtk_widget_get_window(l->window);
+    if (!gdk_win) return;
+
+    GdkSeat *seat = gdk_display_get_default_seat(gdk_window_get_display(gdk_win));
+    gdk_seat_grab(seat, gdk_win, GDK_SEAT_CAPABILITY_ALL_POINTING, TRUE,
+        NULL, NULL, NULL, NULL);
+}
+
+static void release_pointer(Launcher *l) {
+    GdkWindow *gdk_win = gtk_widget_get_window(l->window);
+    if (!gdk_win) return;
+
+    gdk_seat_ungrab(gdk_display_get_default_seat(gdk_window_get_display(gdk_win)));
+}
+
+static gboolean on_map_event(GtkWidget *widget, GdkEvent *event, gpointer data) {
+    (void)widget;
+    (void)event;
+    grab_pointer((Launcher *)data);
+    return FALSE;
+}
+
+static gboolean on_window_button_press(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+    Launcher *l = (Launcher *)data;
+    int origin_x, origin_y;
+    gdk_window_get_origin(gtk_widget_get_window(widget), &origin_x, &origin_y);
+
+    int inside = event->x_root >= origin_x && event->x_root < origin_x + l->win_w &&
+                 event->y_root >= origin_y && event->y_root < origin_y + l->win_h;
+    if (!inside && !l->closing) {
+        l->closing = TRUE;
+        gtk_main_quit();
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static gboolean regrab_after_menu(gpointer data) {
+    grab_pointer((Launcher *)data);
+    return G_SOURCE_REMOVE;
+}
+
+static void on_pin_menu_deactivate(GtkMenuShell *menu, gpointer data) {
+    (void)menu;
+    g_idle_add(regrab_after_menu, data);
 }
 
 static gboolean on_delete_event(GtkWidget *widget, GdkEvent *event, gpointer data) {
@@ -405,6 +506,9 @@ int main(int argc, char **argv) {
     noco_config_load(&l.cfg);
     apply_css(&l.cfg);
     l.all_apps = g_app_info_get_all();
+    l.app_bucket = g_hash_table_new(g_direct_hash, g_direct_equal);
+    l.current_bucket = g_strdup("All Applications");
+    l.search_text = g_strdup("");
     build_categories(&l);
 
     l.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -488,6 +592,7 @@ int main(int argc, char **argv) {
 
     l.apps_list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(l.apps_list), GTK_SELECTION_SINGLE);
+    gtk_list_box_set_filter_func(GTK_LIST_BOX(l.apps_list), row_is_visible, &l, NULL);
     g_signal_connect(l.apps_list, "row-activated", G_CALLBACK(on_app_row_activated), &l);
     g_signal_connect(l.apps_list, "button-press-event", G_CALLBACK(on_apps_list_button_press), &l);
     gtk_widget_add_events(l.apps_list, GDK_BUTTON_PRESS_MASK);
@@ -521,6 +626,9 @@ int main(int argc, char **argv) {
     gtk_container_add(GTK_CONTAINER(l.window), overlay);
 
     g_signal_connect(l.window, "key-press-event", G_CALLBACK(on_key_press), &l);
+    gtk_widget_add_events(l.window, GDK_BUTTON_PRESS_MASK);
+    g_signal_connect(l.window, "button-press-event", G_CALLBACK(on_window_button_press), &l);
+    g_signal_connect(l.window, "map-event", G_CALLBACK(on_map_event), &l);
     g_signal_connect(l.window, "focus-out-event", G_CALLBACK(on_focus_out), &l);
     g_signal_connect(l.window, "delete-event", G_CALLBACK(on_delete_event), &l);
     g_signal_connect(l.window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
@@ -539,7 +647,7 @@ int main(int argc, char **argv) {
 
     gtk_widget_show_all(l.window);
     gtk_widget_grab_focus(l.entry);
-    select_category(&l, "All Applications");
+    start_populating(&l);
 
     (void)argc;
     (void)argv;
@@ -551,6 +659,12 @@ int main(int argc, char **argv) {
      * trying to close a window that's already on its way out. */
     XDeleteProperty(l.dpy, l.root, singleton_atom);
     XFlush(l.dpy);
+    release_pointer(&l);
+    if (l.populate_source) g_source_remove(l.populate_source);
+    if (l.bg_cache) cairo_surface_destroy(l.bg_cache);
+    g_hash_table_destroy(l.app_bucket);
+    g_free(l.current_bucket);
+    g_free(l.search_text);
     wallpaper_cache_free(&l.wc);
     g_list_free_full(l.all_apps, g_object_unref);
     return 0;
