@@ -18,7 +18,7 @@ else
 fi
 
 echo "Building all components..."
-for d in wm panel launcher notifyd appearance screenshot; do
+for d in wm panel launcher notifyd screenshot; do
     $RUN_AS make -C "$d" clean
     $RUN_AS make -C "$d"
 done
@@ -28,7 +28,6 @@ install -Dm755 wm/noco-wm "$BINDIR/noco-wm"
 install -Dm755 panel/noco-panel "$BINDIR/noco-panel"
 install -Dm755 launcher/noco-launcher "$BINDIR/noco-launcher"
 install -Dm755 notifyd/noco-notifyd "$BINDIR/noco-notifyd"
-install -Dm755 appearance/noco-appearance "$BINDIR/noco-appearance"
 install -Dm755 screenshot/noco-screenshot "$BINDIR/noco-screenshot"
 install -Dm755 session/noco-session "$BINDIR/noco-session"
 

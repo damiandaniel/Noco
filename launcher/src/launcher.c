@@ -470,13 +470,6 @@ static void on_lock_clicked(GtkButton *btn, gpointer data) {
     }
 }
 
-static void on_settings_clicked(GtkButton *btn, gpointer data) {
-    (void)btn;
-    (void)data;
-    g_spawn_command_line_async("noco-appearance", NULL);
-    gtk_main_quit();
-}
-
 static void apply_css(const NocoConfig *cfg) {
     char *base = noco_generate_base_css(cfg);
     char *extra = g_strdup(
@@ -607,10 +600,6 @@ int main(int argc, char **argv) {
     gtk_widget_set_margin_end(bottom_bar, 14);
     gtk_widget_set_margin_top(bottom_bar, 10);
     gtk_widget_set_margin_bottom(bottom_bar, 12);
-
-    GtkWidget *settings_btn = gtk_button_new_with_label("Appearance");
-    g_signal_connect(settings_btn, "clicked", G_CALLBACK(on_settings_clicked), &l);
-    gtk_box_pack_start(GTK_BOX(bottom_bar), settings_btn, FALSE, FALSE, 0);
 
     GtkWidget *lock_btn = gtk_button_new_with_label("Lock");
     g_signal_connect(lock_btn, "clicked", G_CALLBACK(on_lock_clicked), &l);

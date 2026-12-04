@@ -18,7 +18,6 @@ Noco is a full small desktop, not only a window manager. It comes with:
 - `panel/` - noco-panel, the taskbar. Start button, pinned apps, running windows, workspace switcher, clock.
 - `launcher/` - noco-launcher, the app menu that opens from the start button. Search bar, categories, pin/unpin.
 - `notifyd/` - noco-notifyd, a small notification daemon, popups stack in a corner.
-- `appearance/` - noco-appearance, an editor for the glass/color/radius settings with a live preview. Only touches visual settings on purpose.
 - `shell/` - shared code used by the other pieces: config loading, wallpaper sampling, drawing, window titles.
 - `session/` - session script and .desktop file so it shows up in a display manager.
 - `config/` - the default noco.conf.
@@ -41,7 +40,6 @@ make -C wm
 make -C panel
 make -C launcher
 make -C notifyd
-make -C appearance
 make -C screenshot
 ```
 
@@ -108,7 +106,7 @@ Default mod key is Super.
 
 ## Configuration
 
-Edit ~/.config/noco/noco.conf by hand, or run noco-appearance for a live-preview editor that covers glass, colors, radii, taskbar and notifications.
+Everything is configured by editing ~/.config/noco/noco.conf by hand. The file covers glass, colors, radii, taskbar and notifications.
 
 If there is no user config yet, Noco falls back to /etc/noco/noco.conf, then to built in defaults.
 
