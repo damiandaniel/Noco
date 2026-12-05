@@ -39,7 +39,7 @@ void handle_map_request(WmState *wm, XMapRequestEvent *ev) {
         return;
     }
 
-    Client *c = client_create(wm, ev->window);
+    Client *c = client_create(wm, ev->window, 1);
     if (c) {
         client_focus(wm, c);
         update_net_client_list(wm);

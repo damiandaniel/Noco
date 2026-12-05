@@ -2,6 +2,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <X11/Xatom.h>
+#include <X11/Xutil.h>
 #include "wm.h"
 #include "shape.h"
 
@@ -109,7 +110,51 @@ void client_hide_frame(WmState *wm, Client *c) {
     XUnmapWindow(wm->dpy, c->frame);
 }
 
-Client *client_create(WmState *wm, Window w) {
+/* Decides the size and position a new window starts with.
+ *
+ * Applications often ask for more room than is comfortable, so the size is
+ * capped at initial_max_percent of the work area, never below the minimum
+ * size the application declares for itself. A window that asks for a
+ * position keeps it. Anything else is centered: dialogs over the window they
+ * belong to, all other windows in the middle of the work area. */
+static void place_new_client(WmState *wm, Client *c, Window w) {
+    XSizeHints hints;
+    long supplied;
+    memset(&hints, 0, sizeof(hints));
+    int have_hints = XGetWMNormalHints(wm->dpy, w, &hints, &supplied);
+
+    int max_w = wm->work_w * wm->cfg.initial_max_percent / 100;
+    int max_h = wm->work_h * wm->cfg.initial_max_percent / 100;
+    if (have_hints && (hints.flags & PMinSize)) {
+        int min_w = hints.min_width + 2 * wm->cfg.frame_margin;
+        int min_h = hints.min_height + wm->cfg.titlebar_height + wm->cfg.frame_margin;
+        if (max_w < min_w) max_w = min_w;
+        if (max_h < min_h) max_h = min_h;
+    }
+    if (c->w > max_w) c->w = max_w;
+    if (c->h > max_h) c->h = max_h;
+
+    if (have_hints && (hints.flags & (USPosition | PPosition))) return;
+
+    int area_x = wm->work_x, area_y = wm->work_y;
+    int area_w = wm->work_w, area_h = wm->work_h;
+
+    Window parent_win;
+    if (XGetTransientForHint(wm->dpy, w, &parent_win)) {
+        Client *parent = client_find(wm, parent_win);
+        if (parent) {
+            area_x = parent->x;
+            area_y = parent->y;
+            area_w = parent->w;
+            area_h = parent->h;
+        }
+    }
+
+    c->x = area_x + (area_w - c->w) / 2;
+    c->y = area_y + (area_h - c->h) / 2;
+}
+
+Client *client_create(WmState *wm, Window w, int is_new) {
     XWindowAttributes attr;
     if (!XGetWindowAttributes(wm->dpy, w, &attr)) return NULL;
 
@@ -126,6 +171,7 @@ Client *client_create(WmState *wm, Window w) {
     c->workspace = wm->active_workspace;
     c->snap = SNAP_NONE;
 
+    if (is_new) place_new_client(wm, c, w);
     client_clamp_geometry(wm, &c->x, &c->y, &c->w, &c->h);
 
     int pad = wm->cfg.resize_padding;
@@ -209,6 +255,7 @@ void client_destroy(WmState *wm, Client *c) {
     XReparentWindow(wm->dpy, c->win, wm->root, c->x, c->y);
     for (int i = 0; i < 4; i++) XDestroyWindow(wm->dpy, c->handle[i]);
     XDestroyWindow(wm->dpy, c->frame);
+    if (c->back) XFreePixmap(wm->dpy, c->back);
     free(c);
 }
 

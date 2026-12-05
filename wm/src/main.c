@@ -48,7 +48,7 @@ static void scan_existing_windows(WmState *wm) {
         XWindowAttributes attr;
         if (!XGetWindowAttributes(wm->dpy, children[i], &attr)) continue;
         if (attr.override_redirect || attr.map_state != IsViewable) continue;
-        client_create(wm, children[i]);
+        client_create(wm, children[i], 0);
     }
     if (children) XFree(children);
 }
@@ -144,9 +144,9 @@ int main(void) {
                 break;
             case Expose:
                 switcher_handle_expose(wm, &ev.xexpose);
-                if (ev.xexpose.count == 0 && !wm->drag_active) {
+                {
                     Client *ec = client_find_by_frame(wm, ev.xexpose.window);
-                    if (ec) redraw_decorations(wm, ec);
+                    if (ec) decoration_expose(wm, ec, &ev.xexpose);
                 }
                 break;
             case ClientMessage:

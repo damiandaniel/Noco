@@ -36,6 +36,7 @@ typedef struct {
     PanelPosition panel_position;
 
     int workspace_count;
+    int initial_max_percent;
     char wallpaper[512];
     char launcher_cmd[256];
     char terminal_cmd[256];

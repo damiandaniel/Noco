@@ -88,6 +88,7 @@ drag() {   # drag FROM_X FROM_Y TO_X TO_Y   (moves in a few steps)
 wm_alive() { kill -0 "$WM_PID" 2>/dev/null; }
 
 gcc -o "$WORK/test-client" "$(dirname "$0")/test-client.c" -lX11 || exit 2
+gcc -o "$WORK/screen-hash" "$(dirname "$0")/screen-hash.c" -lX11 || exit 2
 
 Xvfb "$DISPLAY" -screen 0 1024x768x24 >/dev/null 2>&1 &
 PIDS+=($!)
@@ -106,7 +107,25 @@ start_client hostile 10 10 3 -b
 check "survives a window type property with the wrong format" "$(yesno wm_alive)"
 kill "$LAST_CLIENT_PID" 2>/dev/null
 
+echo "# placement"
+# A window that does not ask for a position opens centered. The work area is
+# the whole 1024x768 screen; the frame adds 12 to the width and 34 to the height.
+start_client centered 0 0 30 -n
+read -r cx cy cw ch <<< "$(geometry "$(window_id centered)")"
+check "a window without a position request opens centered" \
+    "$(yesno test "$cx,$cy" = "$(( (1024 - (cw + 12)) / 2 + 6 )),$(( (768 - (ch + 34)) / 2 + 28 ))")"
+kill "$LAST_CLIENT_PID" 2>/dev/null
+
+start_client huge 0 0 30 -n -s 3000x2000
+read -r _ _ hw hh <<< "$(geometry "$(window_id huge)")"
+# 80 percent of the screen, minus the frame
+check "an oversized window is cut down to 80 percent of the screen" \
+    "$(yesno test "$hw,$hh" = "$((1024 * 80 / 100 - 12)),$((768 * 80 / 100 - 34))")"
+kill "$LAST_CLIENT_PID" 2>/dev/null
+sleep 0.5
+
 echo "# focus"
+start_client c 500 400 60
 start_client a 100 100 60 -c "$WORK/click-a"
 A_PID=$LAST_CLIENT_PID
 start_client b 500 100 60 -c "$WORK/click-b"
@@ -145,6 +164,18 @@ drag "$rx" "$by" $((rx + 40)) $((by + 40))
 xdotool mouseup 1; sleep 0.3
 read -r _ _ w3 h3 <<< "$(geometry "$A")"
 check "the bottom right corner resizes both ways" "$(yesno test "$w3,$h3" = "$((w2 + 40)),$((h2 + 40))")"
+
+echo "# drawing"
+# Sweep the drag outline across a window that is not involved and back. The
+# window's title bar, with its buttons, must look exactly as before.
+read -r tx ty tw _ <<< "$(geometry "$(window_id c)")"
+before=$("$WORK/screen-hash" $((tx - 6)) $((ty - 28)) $((tw + 12)) 28)
+read -r sx sy _ _ <<< "$(geometry "$A")"
+drag $((sx + 50)) $((sy - 14)) $((tx + 50)) $((ty - 14))
+xdotool mousemove $((sx + 50)) $((sy - 14)); sleep 0.2
+xdotool mouseup 1; sleep 0.4
+after=$("$WORK/screen-hash" $((tx - 6)) $((ty - 28)) $((tw + 12)) 28)
+check "a window the outline passed over is left intact" "$(yesno test "$before" = "$after")"
 
 echo "# window closing during a drag"
 read -r x4 y4 _ _ <<< "$(geometry "$A")"

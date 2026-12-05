@@ -104,13 +104,47 @@ static void draw_button_glyph(cairo_t *cr, int type, double cx, double cy, doubl
     }
 }
 
+/* The frame is drawn into an off-screen pixmap and then copied to the
+ * window. The pixmap is also what repairs the window when something that
+ * was on top of it, such as the drag outline, moves away. Without it every
+ * exposure would have to run the full (and slow) glass drawing again, and
+ * exposures during a drag could not be repaired at all. */
+static Pixmap frame_pixmap(WmState *wm, Client *c, int outer_w, int outer_h) {
+    if (c->back && (c->back_w != outer_w || c->back_h != outer_h)) {
+        XFreePixmap(wm->dpy, c->back);
+        c->back = None;
+    }
+    if (!c->back) {
+        c->back = XCreatePixmap(wm->dpy, c->frame, outer_w, outer_h,
+            DefaultDepth(wm->dpy, wm->screen));
+        c->back_w = outer_w;
+        c->back_h = outer_h;
+    }
+    return c->back;
+}
+
+/* Repairs the exposed part of a frame from the saved drawing. */
+void decoration_expose(WmState *wm, Client *c, XExposeEvent *ev) {
+    int pad = wm->cfg.resize_padding;
+    int outer_w = c->w + 2 * pad;
+    int outer_h = c->h + 2 * pad;
+
+    if (c->back && c->back_w == outer_w && c->back_h == outer_h) {
+        XCopyArea(wm->dpy, c->back, c->frame, DefaultGC(wm->dpy, wm->screen),
+            ev->x, ev->y, ev->width, ev->height, ev->x, ev->y);
+    } else if (ev->count == 0) {
+        redraw_decorations(wm, c);
+    }
+}
+
 void redraw_decorations(WmState *wm, Client *c) {
     int pad = wm->cfg.resize_padding;
     int outer_w = c->w + 2 * pad;
     int outer_h = c->h + 2 * pad;
 
+    Pixmap back = frame_pixmap(wm, c, outer_w, outer_h);
     cairo_surface_t *surface = cairo_xlib_surface_create(
-        wm->dpy, c->frame, DefaultVisual(wm->dpy, wm->screen), outer_w, outer_h);
+        wm->dpy, back, DefaultVisual(wm->dpy, wm->screen), outer_w, outer_h);
     cairo_t *cr = cairo_create(surface);
 
     cairo_save(cr);
@@ -171,5 +205,9 @@ void redraw_decorations(WmState *wm, Client *c) {
 
     cairo_restore(cr);
     cairo_destroy(cr);
+    cairo_surface_flush(surface);
     cairo_surface_destroy(surface);
+
+    XCopyArea(wm->dpy, back, c->frame, DefaultGC(wm->dpy, wm->screen),
+        0, 0, outer_w, outer_h, 0, 0);
 }

@@ -48,6 +48,8 @@ typedef struct Client {
     int hovered_button;
     int hovered_edges;
     Window hovered_win;
+    Pixmap back;
+    int back_w, back_h;
     Window handle[4];
     struct Client *next;
 } Client;
@@ -111,7 +113,7 @@ typedef struct {
     int switcher_mod_keycode_count;
 } WmState;
 
-Client *client_create(WmState *wm, Window w);
+Client *client_create(WmState *wm, Window w, int is_new);
 void client_destroy(WmState *wm, Client *c);
 Client *client_find(WmState *wm, Window w);
 Client *client_find_by_frame(WmState *wm, Window frame);
@@ -162,6 +164,7 @@ void switcher_handle_keyrelease(WmState *wm, XKeyEvent *ev);
 void switcher_handle_expose(WmState *wm, XExposeEvent *ev);
 void switcher_forget_client(WmState *wm, Client *c);
 
+void decoration_expose(WmState *wm, Client *c, XExposeEvent *ev);
 void redraw_decorations(WmState *wm, Client *c);
 void frame_grab_sizes(WmState *wm, int *side, int *top);
 int hit_test_frame(WmState *wm, Client *c, int lx, int ly, int *out_edges);

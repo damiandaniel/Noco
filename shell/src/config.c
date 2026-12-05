@@ -38,6 +38,7 @@ static void set_defaults(NocoConfig *cfg) {
     cfg->panel_position = NOCO_PANEL_BOTTOM;
 
     cfg->workspace_count = 9;
+    cfg->initial_max_percent = 80;
 
     cfg->wallpaper[0] = '\0';
 
@@ -160,6 +161,7 @@ void noco_config_load(NocoConfig *cfg) {
     cfg->gap             = get_int(kf, "general", "gap", cfg->gap, 0, 100);
     cfg->border_width    = get_int(kf, "general", "border_width", cfg->border_width, 0, 20);
     cfg->workspace_count = get_int(kf, "general", "workspace_count", cfg->workspace_count, 1, 9);
+    cfg->initial_max_percent = get_int(kf, "general", "initial_max_percent", cfg->initial_max_percent, 20, 100);
 
     get_string(kf, "general", "wallpaper", cfg->wallpaper, sizeof(cfg->wallpaper));
 

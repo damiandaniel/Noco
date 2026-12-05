@@ -71,7 +71,7 @@ Noco is configured only by editing a file. The first of these that exists is use
 
 Without a file, built-in defaults apply. `config/noco.conf` lists every option with its default. Numbers outside the valid range are clamped. A file that cannot be parsed is ignored, with a message on standard error.
 
-Sections: `[general]` (modifier key, gaps, borders, number of workspaces, wallpaper), `[theme]` (colors, radii, glass tint and blur), `[panel]`, `[bindings]` (launcher, terminal, lock and power commands), `[notifications]` and `[taskbar]` (pinned applications).
+Sections: `[general]` (modifier key, gaps, borders, number of workspaces, initial window size, wallpaper), `[theme]` (colors, radii, glass tint and blur), `[panel]`, `[bindings]` (launcher, terminal, lock and power commands), `[notifications]` and `[taskbar]` (pinned applications).
 
 Configuration is read when a program starts. Restart the affected program to apply a change; for `wallpaper` and the window manager options, restart `noco-wm` (log out and in).
 
@@ -81,6 +81,7 @@ Configuration is read when a program starts. Restart the affected program to app
 
 ## Mouse
 
+- New windows open centered, and at most `initial_max_percent` (80 by default) of the screen wide and high. A program that asks for a position of its own keeps it, and dialogs open centered over their parent window.
 - Drag the title bar to move a window. An outline is shown and the window moves on release.
 - Double-click the title bar to maximize or restore.
 - Drag an edge or corner to resize. The grab zone includes a few pixels outside the visible border.
