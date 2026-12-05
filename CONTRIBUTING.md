@@ -44,7 +44,7 @@ This project follows the position Debian adopted in its 2026 general resolution 
 
 ### No AI training
 
-We, the maintainers of Noco, would be happy if this repository's content (source, documentation, issues, pull requests, discussions) wasn't used to train or fine-tune machine learning models. We would be happy if Contributors will not use tools or services that retain code from this project for model training.
+We, the maintainers of Noco, would be happy if this repository's content (source, documentation, issues, pull requests, discussions) wasn't used to train or fine-tune machine learning models. We would be happy if Contributors didn't use tools or services that retain code from this project for model training.
 
 The project stays under the GNU General Public License version 3 in `LICENSE`, which grants these rights regardless. This request is therefore not binding.
 
