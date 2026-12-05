@@ -16,7 +16,7 @@ make test
 
 - Every behavior change to the window manager needs a case in `tests/wm.sh`. A bug fix needs a case that fails without the fix.
 - `make lint test` must pass with no warnings.
-- No new dependencies. The dependencies in `README.md` are the complete list. Noco has no compositor and stays that way.
+- **No new dependencies.** The dependencies in `README.md` are the complete list. Noco has no compositor and stays that way.
 - Comments explain why the code does something, never what it does. No commented-out code.
 - Everything that comes from outside is untrusted: X properties and events from other clients, D-Bus messages, files, and the configuration. Read 32-bit properties with `noco_get_property32`, which checks type and format. Bound sizes and counts before allocating. Check every allocation.
 - Configuration values are validated and clamped in `shell/src/config.c`. A bad value must not be able to produce a zero-sized window or a division by zero.
