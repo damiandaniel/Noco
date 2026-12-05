@@ -4,8 +4,6 @@
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/cursorfont.h>
-#include <cairo.h>
-#include <cairo-xlib.h>
 #include "wm.h"
 #include "xprop.h"
 
@@ -25,95 +23,6 @@ static void set_default_cursor(WmState *wm) {
     wm->cursor_resize_s = XCreateFontCursor(wm->dpy, XC_bottom_side);
     wm->cursor_resize_sw = XCreateFontCursor(wm->dpy, XC_bottom_left_corner);
     wm->cursor_resize_se = XCreateFontCursor(wm->dpy, XC_bottom_right_corner);
-}
-
-static void set_default_wallpaper(WmState *wm) {
-    Atom rootpmap_atom = XInternAtom(wm->dpy, "_XROOTPMAP_ID", False);
-    unsigned long existing;
-
-    /* Leave the wallpaper alone if one is already set. */
-    if (noco_get_single32(wm->dpy, wm->root, rootpmap_atom, XA_PIXMAP, &existing) &&
-            existing != None) {
-        return;
-    }
-
-    int depth = DefaultDepth(wm->dpy, wm->screen);
-    Pixmap pm = XCreatePixmap(wm->dpy, wm->root, wm->screen_w, wm->screen_h, depth);
-
-    cairo_surface_t *surface = cairo_xlib_surface_create(
-        wm->dpy, pm, DefaultVisual(wm->dpy, wm->screen), wm->screen_w, wm->screen_h);
-    cairo_t *cr = cairo_create(surface);
-
-    cairo_pattern_t *grad = cairo_pattern_create_linear(0, 0, wm->screen_w, wm->screen_h);
-    cairo_pattern_add_color_stop_rgb(grad, 0.0, 0.09, 0.10, 0.16);
-    cairo_pattern_add_color_stop_rgb(grad, 0.5, 0.06, 0.07, 0.12);
-    cairo_pattern_add_color_stop_rgb(grad, 1.0, 0.04, 0.05, 0.09);
-    cairo_set_source(cr, grad);
-    cairo_paint(cr);
-    cairo_pattern_destroy(grad);
-
-    struct { double x, y, r, cr, cg, cb, a; } blobs[] = {
-        {0.18, 0.22, 0.42, 0.35, 0.25, 0.75, 0.55},
-        {0.82, 0.15, 0.38, 0.85, 0.35, 0.55, 0.45},
-        {0.65, 0.75, 0.48, 0.20, 0.55, 0.85, 0.50},
-        {0.15, 0.80, 0.35, 0.90, 0.55, 0.30, 0.35},
-    };
-
-    for (size_t i = 0; i < sizeof(blobs) / sizeof(blobs[0]); i++) {
-        double cx = blobs[i].x * wm->screen_w;
-        double cy = blobs[i].y * wm->screen_h;
-        double r = blobs[i].r * wm->screen_w;
-
-        cairo_pattern_t *radial = cairo_pattern_create_radial(cx, cy, 0, cx, cy, r);
-        cairo_pattern_add_color_stop_rgba(radial, 0.0,
-            blobs[i].cr, blobs[i].cg, blobs[i].cb, blobs[i].a);
-        cairo_pattern_add_color_stop_rgba(radial, 1.0,
-            blobs[i].cr, blobs[i].cg, blobs[i].cb, 0.0);
-        cairo_set_source(cr, radial);
-        cairo_paint(cr);
-        cairo_pattern_destroy(radial);
-    }
-
-    /* A field of small soft dots. This is what actually sells the blur:
-     * a smooth gradient looks almost identical blurred or sharp, but
-     * fine detail like this visibly melts together under blur, making
-     * the glass effect obvious rather than just a generic dark tint. */
-    unsigned int seed = 20260826;
-    for (int i = 0; i < 90; i++) {
-        seed = seed * 1103515245u + 12345u;
-        double dx = (double)((seed >> 8) % 10000) / 10000.0;
-        seed = seed * 1103515245u + 12345u;
-        double dy = (double)((seed >> 8) % 10000) / 10000.0;
-        seed = seed * 1103515245u + 12345u;
-        double dr = 8.0 + (double)((seed >> 8) % 26);
-        seed = seed * 1103515245u + 12345u;
-        double dc = (double)((seed >> 8) % 100) / 100.0;
-
-        double cx = dx * wm->screen_w;
-        double cy = dy * wm->screen_h;
-        double shade = 0.55 + dc * 0.4;
-
-        cairo_pattern_t *dot = cairo_pattern_create_radial(cx, cy, 0, cx, cy, dr);
-        cairo_pattern_add_color_stop_rgba(dot, 0.0, shade, shade, shade * 1.1, 0.10);
-        cairo_pattern_add_color_stop_rgba(dot, 1.0, shade, shade, shade * 1.1, 0.0);
-        cairo_set_source(cr, dot);
-        cairo_paint(cr);
-        cairo_pattern_destroy(dot);
-    }
-
-    cairo_destroy(cr);
-    cairo_surface_flush(surface);
-    cairo_surface_destroy(surface);
-
-    XSetWindowBackgroundPixmap(wm->dpy, wm->root, pm);
-    XClearWindow(wm->dpy, wm->root);
-
-    XChangeProperty(wm->dpy, wm->root, rootpmap_atom, XA_PIXMAP, 32,
-        PropModeReplace, (unsigned char *)&pm, 1);
-
-    Atom esetroot_atom = XInternAtom(wm->dpy, "ESETROOT_PMAP_ID", False);
-    XChangeProperty(wm->dpy, wm->root, esetroot_atom, XA_PIXMAP, 32,
-        PropModeReplace, (unsigned char *)&pm, 1);
 }
 
 static int xerror_handler(Display *dpy, XErrorEvent *ev) {
@@ -179,7 +88,7 @@ int main(void) {
 
     set_default_cursor(wm);
     outline_init(wm);
-    set_default_wallpaper(wm);
+    background_setup(wm);
     wallpaper_cache_init(&wm->wc, wm->dpy, wm->root);
     grab_keys(wm);
     scan_existing_windows(wm);

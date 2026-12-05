@@ -106,7 +106,9 @@ Default mod key is Super.
 
 ## Configuration
 
-Everything is configured by editing ~/.config/noco/noco.conf by hand. The file covers glass, colors, radii, taskbar and notifications.
+Everything is configured by editing ~/.config/noco/noco.conf by hand. The file covers the wallpaper, glass, colors, radii, taskbar and notifications.
+
+The wallpaper is set with `wallpaper = ~/Pictures/some-image.jpg` under `[general]`. It is applied when the window manager starts, so log out and back in after changing it. With no `wallpaper` set, Noco keeps whatever another tool (feh, nitrogen) has set, and falls back to a built in gradient if there is none.
 
 If there is no user config yet, Noco falls back to /etc/noco/noco.conf, then to built in defaults.
 

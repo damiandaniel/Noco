@@ -167,6 +167,7 @@ void frame_grab_sizes(WmState *wm, int *side, int *top);
 int hit_test_frame(WmState *wm, Client *c, int lx, int ly, int *out_edges);
 
 void outline_init(WmState *wm);
+void background_setup(WmState *wm);
 void outline_begin(WmState *wm, int x, int y, int w, int h);
 void outline_update(WmState *wm, int x, int y, int w, int h);
 void outline_end(WmState *wm);

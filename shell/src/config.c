@@ -39,6 +39,8 @@ static void set_defaults(NocoConfig *cfg) {
 
     cfg->workspace_count = 9;
 
+    cfg->wallpaper[0] = '\0';
+
     g_strlcpy(cfg->launcher_cmd, "noco-launcher", sizeof(cfg->launcher_cmd));
     g_strlcpy(cfg->terminal_cmd, "x-terminal-emulator", sizeof(cfg->terminal_cmd));
 
@@ -158,6 +160,8 @@ void noco_config_load(NocoConfig *cfg) {
     cfg->gap             = get_int(kf, "general", "gap", cfg->gap, 0, 100);
     cfg->border_width    = get_int(kf, "general", "border_width", cfg->border_width, 0, 20);
     cfg->workspace_count = get_int(kf, "general", "workspace_count", cfg->workspace_count, 1, 9);
+
+    get_string(kf, "general", "wallpaper", cfg->wallpaper, sizeof(cfg->wallpaper));
 
     cfg->border_color        = get_color(kf, "theme", "border_color", cfg->border_color);
     cfg->focus_color         = get_color(kf, "theme", "focus_color", cfg->focus_color);
