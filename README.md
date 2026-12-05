@@ -1,148 +1,127 @@
 # Noco
 
-Noco is a small desktop environment for X11. No compositor, just plain window management, and it still looks and feels like a normal desktop: title bars, a taskbar, a start menu, dragging windows around with the mouse.
+Noco is a small desktop environment for the X Window System. It consists of a
+window manager, a panel, an application launcher, a notification daemon and a
+screenshot tool. It does not use a compositor.
 
-## What it actually does well
+Window frames, the panel, the launcher and notification popups are drawn
+translucent by sampling and blurring the wallpaper, not by compositing.
 
-- Dragging and resizing windows is fast. When you drag a title bar it just draws a simple outline on screen and only moves the real window once you let go. No re-rendering the whole window over and over while you drag it.
-- Windows get a bit of glass/blur look on the frames, taskbar, launcher and notifications, each tuned a little different so the taskbar and launcher do not look identical to window frames.
-- The taskbar shows real running app icons pulled from each window, has a pinnable row of apps (right click in the menu to pin), and the start menu closes properly when you click it again instead of piling up windows.
-- You can grab a window edge a few pixels outside the visible border, so resizing does not need pixel perfect aim. Cursor changes shape when you are in the grab zone.
-- Ctrl+Alt+Left and Ctrl+Alt+Right switch workspaces, on top of clicking the numbers on the taskbar.
+## Components
 
-## What it is
+- `wm/`: `noco-wm`, the window manager. Title bars, moving and resizing, workspaces, task switcher.
+- `panel/`: `noco-panel`, the taskbar. Start button, pinned applications, running windows, workspace switcher, clock.
+- `launcher/`: `noco-launcher`, the application menu. Search, categories, pinning.
+- `notifyd/`: `noco-notifyd`, a notification daemon implementing `org.freedesktop.Notifications`.
+- `screenshot/`: `noco-screenshot`, captures the screen, a window or an area into `~/.noco-screenshots/`.
+- `session/`: `noco-session`, which starts the others, and the X session entry.
+- `shell/`: code shared by the programs above.
+- `config/`: the default configuration file.
+- `showcase/`: `noco-showcase`, a development tool that takes screenshots of a running session. It is not built or installed by default.
+- `tests/`: tests for the window manager.
 
-Noco is a full small desktop, not only a window manager. It comes with:
+## Requirements
 
-- `wm/` - noco-wm, the window manager itself. Handles title bars, moving/resizing with the mouse, workspaces.
-- `panel/` - noco-panel, the taskbar. Start button, pinned apps, running windows, workspace switcher, clock.
-- `launcher/` - noco-launcher, the app menu that opens from the start button. Search bar, categories, pin/unpin.
-- `notifyd/` - noco-notifyd, a small notification daemon, popups stack in a corner.
-- `shell/` - shared code used by the other pieces: config loading, wallpaper sampling, drawing, window titles.
-- `session/` - session script and .desktop file so it shows up in a display manager.
-- `config/` - the default noco.conf.
-- `screenshot/` - noco-screenshot, a small screenshot tool. Full screen, a single window, or a dragged area. Shows up in the app menu.
+To build:
 
-## Build
+- a C11 compiler (GCC or Clang), GNU make and pkg-config
+- development files for Xlib, Xext, Cairo (with the Xlib backend), GLib and GIO 2.52 or later, GdkPixbuf 2.0, and GTK+ 3.22 or later
 
-You need gcc, make, and dev packages for libx11, libxrandr, libxinerama, libxext, gtk3, and glib2.
+`noco-wm` needs Xlib, Xext, Cairo, GLib and GdkPixbuf. The other programs need GTK+ 3 and Xlib, and `noco-launcher`, `noco-notifyd` and `noco-screenshot` also need Xext. The GLib and GTK+ versions are the oldest whose interfaces the code uses; it is built and tested with GLib 2.80 and GTK+ 3.24.
 
-```bash
-sudo ./install.sh
-```
+Packages:
 
-This builds everything, drops the binaries in /usr/local/bin, adds an Xsession entry if it can, and copies a default config to ~/.config/noco/noco.conf if you do not already have one.
+    Debian, Ubuntu:  apt install build-essential pkg-config libx11-dev libxext-dev libcairo2-dev libglib2.0-dev libgdk-pixbuf-2.0-dev libgtk-3-dev
+    Fedora:          dnf install gcc make pkgconf-pkg-config libX11-devel libXext-devel cairo-devel glib2-devel gdk-pixbuf2-devel gtk3-devel
+    Arch Linux:      pacman -S base-devel libx11 libxext cairo glib2 gdk-pixbuf2 gtk3
 
-To build just one piece:
+To run:
 
-```bash
-make -C wm
-make -C panel
-make -C launcher
-make -C notifyd
-make -C screenshot
-```
+- an X server with the SHAPE extension
+- a D-Bus session bus, for `noco-notifyd`
+- a terminal emulator. The default `terminal_cmd` is `x-terminal-emulator`, which Debian and Ubuntu provide. Elsewhere, set `terminal_cmd`.
+- `loginctl` and `systemctl` (systemd) for the default `lock_cmd` and `power_cmd`. Both can be changed.
+- an icon theme and `.desktop` files, for the launcher and panel icons
 
-## Taking screenshots
+To run `make lint` and `make test`: `shellcheck`, `Xvfb`, `xdotool`, `xwininfo` and `xprop`.
 
-noco-screenshot is a small tool for this, it shows up in the app menu under Graphics as "Screenshot", or you can just run it from a terminal. It opens a tiny window with three buttons:
+## Installation
 
-- **Full Screen** - grabs the whole screen right away.
-- **Window** - the cursor turns into a crosshair, click any window and it grabs just that window.
-- **Area** - the screen freezes (a still image covers everything, nothing underneath can move or take input while you're picking), drag out a rectangle, let go and it grabs exactly what was under that rectangle when you started dragging. Press Escape to cancel instead.
+    make
+    sudo make install
 
-Screenshots are saved to `~/.noco-screenshots/` as PNGs, named with a timestamp and which mode took them.
+This installs into `/usr/local`. `PREFIX` and `DESTDIR` are honored. The X session entry goes to `/usr/share/xsessions`; `XSESSIONSDIR` changes that. `make uninstall` removes what was installed.
 
-## Running it
+`sudo ./install.sh` does the same and also copies `config/noco.conf` to `~/.config/noco/noco.conf` of the invoking user. An existing file is saved as `noco.conf.bak.TIMESTAMP` and replaced.
 
-Add this line to ~/.xinitrc:
+## Running
 
-```
-exec noco-session
-```
+Choose Noco in your display manager, or put this in `~/.xinitrc`:
 
-Or just pick Noco from your display manager's session list.
+    exec noco-session
 
-## Using it
-
-Everything here works fine with just the mouse. The keyboard shortcuts are extra, not required.
-
-**Windows** - each one has a title bar, title on the left, three buttons on the right (minimize, maximize, close).
-
-- Drag the title bar to move the window. You get an outline while dragging, the window itself moves once you let go.
-- Double click the title bar to maximize or restore.
-- Drag an edge or corner to resize. The grab zone reaches a bit past the visible edge and the cursor changes when you are close enough.
-- Click anywhere on a window to focus it. Focus does not follow the mouse, only clicks change it.
-
-**Taskbar** - docked to the bottom by default, can be set to the top in the config.
-
-- The Menu button on the left opens the app menu, click it again (or click elsewhere) to close it.
-- Pinned apps show as small icon buttons, right click an app in the menu to pin or unpin it.
-- Running windows on the current workspace show up with their icon, click to focus, click again to minimize.
-- The workspace switcher is a row of numbers, click one to jump there.
-- Clock sits on the right.
-
-**Menu** - opens from the Menu button or Mod+D. Has a search box, a sidebar of categories, and the app list. Right click an app to pin or unpin it.
-
-**Notifications** - popups stack in a corner of the screen (position is configurable), click one to dismiss it early or just let it time out.
-
-## Keybindings
-
-Default mod key is Super.
-
-- `Mod+Drag` - move a window from anywhere, not just the title bar
-- `Mod+Right Drag` - resize from anywhere
-- `Mod+F` - toggle maximize
-- `Mod+M` - minimize
-- `Mod+Q` - close window
-- `Mod+Arrow keys` - snap window to a half or the full screen
-- `Mod+1..9` - switch workspace
-- `Mod+Shift+1..9` - move focused window to a workspace
-- `Ctrl+Alt+Left/Right` - previous/next workspace
-- `Mod+Tab` (hold Mod, tap Tab) - task switcher
-- `Mod+Shift+Tab` - task switcher, reverse
-- `Mod+D` - app menu
-- `Mod+Return` - open a terminal
+`noco-session` starts `noco-wm`, `noco-notifyd` and `noco-panel`. The session ends when `noco-wm` exits.
 
 ## Configuration
 
-Everything is configured by editing ~/.config/noco/noco.conf by hand. The file covers the wallpaper, glass, colors, radii, taskbar and notifications.
+Noco is configured only by editing a file. The first of these that exists is used:
 
-The wallpaper is set with `wallpaper = ~/Pictures/some-image.jpg` under `[general]`. It is applied when the window manager starts, so log out and back in after changing it. With no `wallpaper` set, Noco keeps whatever another tool (feh, nitrogen) has set, and falls back to a built in gradient if there is none.
+1. `~/.config/noco/noco.conf` (`$XDG_CONFIG_HOME/noco/noco.conf`)
+2. `/etc/noco/noco.conf`
 
-If there is no user config yet, Noco falls back to /etc/noco/noco.conf, then to built in defaults.
+Without a file, built-in defaults apply. `config/noco.conf` lists every option with its default. Numbers outside the valid range are clamped. A file that cannot be parsed is ignored, with a message on standard error.
 
-Some keys worth knowing: frame_margin and resize_padding control the visible border versus the extra invisible grab area, panel_tint_alpha / panel_blur_downscale and launcher_tint_alpha are per surface glass settings, and pinned_apps is a semicolon separated list of .desktop IDs that gets managed automatically when you pin/unpin from the menu. Check config/noco.conf for the full list.
+Sections: `[general]` (modifier key, gaps, borders, number of workspaces, wallpaper), `[theme]` (colors, radii, glass tint and blur), `[panel]`, `[bindings]` (launcher, terminal, lock and power commands), `[notifications]` and `[taskbar]` (pinned applications).
 
-You need to restart the affected part (noco-wm, noco-panel, noco-notifyd) for changes to take effect.
+Configuration is read when a program starts. Restart the affected program to apply a change; for `wallpaper` and the window manager options, restart `noco-wm` (log out and in).
 
-## How the glass effect works
+### Wallpaper
 
-Each piece (taskbar, launcher, notification popups, title bars) grabs the desktop wallpaper pixmap once and keeps it cached. When it draws, it samples the part of the wallpaper behind it, shrinks and grows it back to fake a blur, tints it, and clips it to a rounded rectangle using the X Shape extension so the corners are actually not there, not just painted over.
+`wallpaper` in `[general]` names an image file, for example `wallpaper = ~/Pictures/city.jpg`. The image is scaled to cover the screen and cropped from the center. Without the option, Noco keeps a wallpaper that another tool, such as `feh`, has already set, and otherwise draws a built-in gradient.
 
-The cache only gets redone when the wallpaper changes, not every frame. Dragging a window skips this whole thing and just draws a plain outline instead, so the expensive part only happens once per drag instead of many times a second.
+## Mouse
+
+- Drag the title bar to move a window. An outline is shown and the window moves on release.
+- Double-click the title bar to maximize or restore.
+- Drag an edge or corner to resize. The grab zone includes a few pixels outside the visible border.
+- Click anywhere in a window to focus it. Focus does not follow the pointer.
+- `Mod` + drag moves a window from anywhere in it. `Mod` + right drag resizes it.
+
+## Keyboard
+
+`Mod` is Super by default; `mod_key = alt` selects Alt.
+
+    Mod+Return               open a terminal
+    Mod+D                    open or close the application menu
+    Mod+Q                    close the window
+    Mod+F                    maximize or restore
+    Mod+M                    minimize
+    Mod+Left/Right/Up/Down   snap the window to an edge of the screen
+    Mod+Tab, Mod+Shift+Tab   switch between windows, forward and backward
+    Mod+1..9                 go to workspace
+    Mod+Shift+1..9           move the window to workspace
+    Ctrl+Alt+Left/Up         previous workspace
+    Ctrl+Alt+Right/Down      next workspace
 
 ## Known limitations
 
-- Window previews can go stale if windows overlap on the same workspace, since without a compositor there is no reliable way to read pixels hidden behind another window.
-- No proper multi-monitor placement for the panel or launcher yet, everything targets the primary monitor.
-- No lock screen yet.
-- The notification daemon has no history and no action buttons right now.
-- Pinned taskbar entries always launch a new instance instead of focusing one that is already running.
+- Window previews in the task switcher can be out of date for windows hidden behind others, because without a compositor their contents cannot be read.
+- The panel, the launcher and notification popups appear on the primary monitor only.
+- There is no lock screen. `lock_cmd` runs an external command.
+- The notification daemon keeps no history and supports no actions.
+- A pinned application always starts a new instance.
 
-## Roadmap
+## Tests
 
-- Better multi-monitor support
-- Lock screen
-- Matching pinned apps to already-running instances
-- Better window preview refresh
-- More theme options
-- Notification actions and history
+    make lint
+    make test
 
-## Contributing
+See `CONTRIBUTING.md`.
 
-Bug reports, patches, themes, packaging help and feedback are all welcome.
+## Reporting bugs
 
-## License
+Open an issue at https://github.com/damiandaniel/Noco/issues. `CONTRIBUTING.md` lists what to include.
 
-GPL-3.0. See <a href="LICENSE">LICENSE</a>.
+## Copying
+
+Noco is free software, distributed under the GNU General Public License, version 3. See `LICENSE`.
