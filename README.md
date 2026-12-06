@@ -121,7 +121,7 @@ See `CONTRIBUTING.md`.
 
 ## Reporting bugs
 
-Open an issue at https://github.com/damiandaniel/Noco/issues. `CONTRIBUTING.md` lists what to include.
+Open an issue at https://github.com/damiandaniel/Noco/issues. `CONTRIBUTING.md` lists what to include. Report security problems privately, as described in `SECURITY.md`.
 
 ## Copying
 

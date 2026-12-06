@@ -58,4 +58,6 @@ The project stays under the GNU General Public License version 3 in `LICENSE`, w
 
 ## Bugs
 
+Security problems are not reported in public issues. See `SECURITY.md`.
+
 Open an issue at https://github.com/damiandaniel/Noco/issues. Include the component, the steps to reproduce, anything it printed to standard error, the relevant part of `noco.conf`, the distribution and release, the versions of GLib and GTK (`pkg-config --modversion glib-2.0 gtk+-3.0`), and the X server.
