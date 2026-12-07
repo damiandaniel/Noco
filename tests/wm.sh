@@ -91,8 +91,19 @@ gcc -o "$WORK/test-client" "$(dirname "$0")/test-client.c" -lX11 || exit 2
 gcc -o "$WORK/screen-hash" "$(dirname "$0")/screen-hash.c" -lX11 || exit 2
 
 Xvfb "$DISPLAY" -screen 0 1024x768x24 >/dev/null 2>&1 &
-PIDS+=($!)
-sleep 1
+XVFB_PID=$!
+PIDS+=("$XVFB_PID")
+# Wait until the server accepts connections. A fixed sleep is too short on a
+# slow or busy machine, and every test then fails with "cannot open display".
+for _ in $(seq 1 200); do
+    xprop -root >/dev/null 2>&1 && break
+    kill -0 "$XVFB_PID" 2>/dev/null || break
+    sleep 0.05
+done
+if ! xprop -root >/dev/null 2>&1; then
+    echo "tests/wm.sh: Xvfb did not start on $DISPLAY" >&2
+    exit 2
+fi
 
 "$WM" 2> "$WORK/wm.log" &
 WM_PID=$!
