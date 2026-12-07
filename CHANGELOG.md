@@ -5,6 +5,7 @@
 ### Added
 
 - Manual pages for `noco-wm`, `noco-panel`, `noco-launcher`, `noco-notifyd`, `noco-screenshot` and `noco-session`, and `noco.conf(5)` for the configuration file. `make install` installs them into `MANDIR`, which defaults to `$(PREFIX)/share/man`.
+- A `Keywords` entry in the desktop entry of `noco-screenshot`, so that the launcher of other desktops can find it by search.
 
 ### Removed
 
