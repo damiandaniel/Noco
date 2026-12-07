@@ -9,7 +9,6 @@ typedef enum {
 typedef struct {
     unsigned int mod_mask;
     int gap;
-    int border_width;
     unsigned long border_color;
     unsigned long focus_color;
 
@@ -31,7 +30,6 @@ typedef struct {
     int corner_radius;
     double tint_r, tint_g, tint_b, tint_alpha;
     double border_alpha;
-    double highlight_alpha;
     int blur_downscale;
     PanelPosition panel_position;
 

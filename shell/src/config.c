@@ -8,7 +8,6 @@
 static void set_defaults(NocoConfig *cfg) {
     cfg->mod_mask = Mod4Mask;
     cfg->gap = 4;
-    cfg->border_width = 2;
     cfg->border_color = 0x3a3a3a;
     cfg->focus_color = 0x5e9eff;
 
@@ -33,7 +32,6 @@ static void set_defaults(NocoConfig *cfg) {
     cfg->tint_b = 0.24;
     cfg->tint_alpha = 0.60;
     cfg->border_alpha = 0.18;
-    cfg->highlight_alpha = 0.10;
     cfg->blur_downscale = 10;
     cfg->panel_position = NOCO_PANEL_BOTTOM;
 
@@ -159,7 +157,6 @@ void noco_config_load(NocoConfig *cfg) {
     g_free(mod_key);
 
     cfg->gap             = get_int(kf, "general", "gap", cfg->gap, 0, 100);
-    cfg->border_width    = get_int(kf, "general", "border_width", cfg->border_width, 0, 20);
     cfg->workspace_count = get_int(kf, "general", "workspace_count", cfg->workspace_count, 1, 9);
     cfg->initial_max_percent = get_int(kf, "general", "initial_max_percent", cfg->initial_max_percent, 20, 100);
 
@@ -187,7 +184,6 @@ void noco_config_load(NocoConfig *cfg) {
     cfg->tint_b              = get_double(kf, "theme", "tint_b", cfg->tint_b, 0.0, 1.0);
     cfg->tint_alpha          = get_double(kf, "theme", "tint_alpha", cfg->tint_alpha, 0.0, 1.0);
     cfg->border_alpha        = get_double(kf, "theme", "border_alpha", cfg->border_alpha, 0.0, 1.0);
-    cfg->highlight_alpha     = get_double(kf, "theme", "highlight_alpha", cfg->highlight_alpha, 0.0, 1.0);
 
     char *position = g_key_file_get_string(kf, "panel", "position", NULL);
     if (position) {
