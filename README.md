@@ -50,7 +50,7 @@ To run `make lint` and `make test`: `shellcheck`, `Xvfb`, `xdotool`, `xwininfo` 
     make
     sudo make install
 
-This installs into `/usr/local`. `PREFIX` and `DESTDIR` are honored. The X session entry goes to `/usr/share/xsessions`; `XSESSIONSDIR` changes that. `make uninstall` removes what was installed.
+This installs into `/usr/local`. `PREFIX` and `DESTDIR` are honored. The X session entry goes to `/usr/share/xsessions`; `XSESSIONSDIR` changes that. The manual pages go to `$PREFIX/share/man`; `MANDIR` changes that. `make uninstall` removes what was installed.
 
 `sudo ./install.sh` does the same and also copies `config/noco.conf` to `~/.config/noco/noco.conf` of the invoking user. An existing file is saved as `noco.conf.bak.TIMESTAMP` and replaced.
 
@@ -69,7 +69,7 @@ Noco is configured only by editing a file. The first of these that exists is use
 1. `~/.config/noco/noco.conf` (`$XDG_CONFIG_HOME/noco/noco.conf`)
 2. `/etc/noco/noco.conf`
 
-Without a file, built-in defaults apply. `config/noco.conf` lists every option with its default. Numbers outside the valid range are clamped. A file that cannot be parsed is ignored, with a message on standard error.
+Without a file, built-in defaults apply. `config/noco.conf` lists every option with its default, and `noco.conf(5)` describes them. Numbers outside the valid range are clamped. A file that cannot be parsed is ignored, with a message on standard error.
 
 Sections: `[general]` (modifier key, gaps, borders, number of workspaces, initial window size, wallpaper), `[theme]` (colors, radii, glass tint and blur), `[panel]`, `[bindings]` (launcher, terminal, lock and power commands), `[notifications]` and `[taskbar]` (pinned applications).
 

@@ -1,0 +1,56 @@
+.TH NOCO\-PANEL 1 "December 2026" "noco 0.1.1" "User Commands"
+.SH NAME
+noco\-panel \- taskbar of the Noco desktop
+.SH SYNOPSIS
+.B noco\-panel
+.SH DESCRIPTION
+.B noco\-panel
+is the taskbar of Noco, a small desktop environment for the X Window System.
+It shows a Start button, the pinned applications, the running windows, a
+workspace switcher and a clock.
+.PP
+The Start button opens the application menu, or closes it if it is open.
+The menu is started with the
+.B launcher_cmd
+option; see
+.BR noco\-launcher (1).
+Clicking a pinned application starts it.
+Applications are pinned and unpinned from the application menu, and are stored
+in the
+.B pinned_apps
+option.
+.PP
+The panel is drawn translucent by sampling and blurring the wallpaper.
+It is placed at the bottom of the screen, or at the top if the
+.B position
+option in the
+.B [panel]
+section says so.
+It appears on the primary monitor only.
+.PP
+.B noco\-panel
+takes no arguments.
+Its configuration is read once, when the program starts; see
+.BR noco.conf (5).
+To apply a change, restart the program.
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X display to use.
+.TP
+.B XDG_CONFIG_HOME
+Where the per\-user configuration is looked for.
+It defaults to
+.IR ~/.config .
+.SH FILES
+.TP
+.I ~/.config/noco/noco.conf
+Per\-user configuration.
+.TP
+.I /etc/noco/noco.conf
+System\-wide configuration, used when the per\-user file does not exist.
+.SH SEE ALSO
+.BR noco\-session (1),
+.BR noco\-wm (1),
+.BR noco\-launcher (1),
+.BR noco.conf (5)

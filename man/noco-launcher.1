@@ -1,0 +1,75 @@
+.TH NOCO\-LAUNCHER 1 "December 2026" "noco 0.1.1" "User Commands"
+.SH NAME
+noco\-launcher \- application menu of the Noco desktop
+.SH SYNOPSIS
+.B noco\-launcher
+.SH DESCRIPTION
+.B noco\-launcher
+is the application menu of Noco, a small desktop environment for the X Window
+System.
+It lists the installed applications, which it finds through their
+.I .desktop
+files, sorted into categories.
+.PP
+Type in the search field to search all applications, whatever category is
+selected.
+Choose an application to start it.
+The
+.B Lock
+button runs the command from the
+.B lock_cmd
+option, and the
+.B Power
+button runs the command from the
+.B power_cmd
+option.
+.B Escape
+closes the menu.
+.PP
+Click an application with the right mouse button to pin it to the taskbar, or
+to unpin it.
+The pinned applications are saved in the
+.B pinned_apps
+option of the per\-user configuration file, which is created if it does not
+exist.
+Comments in an existing file are kept.
+A file that cannot be parsed is left alone, and the pin is not saved.
+See
+.BR noco.conf (5).
+.PP
+Usually the menu is opened with
+.B Mod+D
+in
+.BR noco\-wm (1),
+or with the Start button of
+.BR noco\-panel (1).
+Both close the menu if it is open, and otherwise start the command from the
+.B launcher_cmd
+option, which is
+.B noco\-launcher
+by default.
+The menu appears on the primary monitor only.
+.PP
+.B noco\-launcher
+takes no arguments.
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X display to use.
+.TP
+.B XDG_CONFIG_HOME
+Where the per\-user configuration is looked for and saved.
+It defaults to
+.IR ~/.config .
+.SH FILES
+.TP
+.I ~/.config/noco/noco.conf
+Per\-user configuration, and where pinned applications are saved.
+.TP
+.I /etc/noco/noco.conf
+System\-wide configuration, used when the per\-user file does not exist.
+.SH SEE ALSO
+.BR noco\-session (1),
+.BR noco\-wm (1),
+.BR noco\-panel (1),
+.BR noco.conf (5)

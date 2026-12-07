@@ -1,0 +1,268 @@
+.TH NOCO.CONF 5 "December 2026" "noco 0.1.1" "File Formats"
+.SH NAME
+noco.conf \- configuration file of the Noco desktop
+.SH DESCRIPTION
+The programs of Noco, a small desktop environment for the X Window System, are
+configured by one file.
+It is the first of these that exists:
+.IP 1. 4
+.I $XDG_CONFIG_HOME/noco/noco.conf
+(by default
+.IR ~/.config/noco/noco.conf )
+.IP 2. 4
+.I /etc/noco/noco.conf
+.PP
+Without a file, the built\-in defaults apply.
+Every option is optional.
+.PP
+The file is a key file: sections in square brackets, one
+.IB key " = " value
+per line, and comment lines that start with
+.BR # .
+Section and key names are case\-sensitive.
+.PP
+A missing or malformed value gives the default.
+A number outside the valid range is clamped to it.
+A file that cannot be parsed is ignored, with a message on standard error.
+Unknown keys are ignored.
+Each program reads the file once, when it starts, so a change takes effect when
+the program is restarted.
+For the window manager and the wallpaper, that means logging out and in.
+.PP
+The source distribution of Noco contains the file
+.IR config/noco.conf ,
+which lists every option with its default value.
+.SH OPTIONS
+.SS [general]
+.TP
+.B mod_key
+The modifier key of the keyboard shortcuts and of the mouse shortcuts of
+.BR noco\-wm (1).
+.B super
+(the default) selects the Super key.
+.B alt
+or
+.B mod1
+selects Alt.
+Any other value selects Super.
+.TP
+.B gap
+The space in pixels kept free around windows at the edges of the screen when
+they are snapped, and by which the largest window size is reduced on each side.
+Default 4, from 0 to 100.
+.TP
+.B workspace_count
+The number of workspaces.
+Default 9, from 1 to 9.
+.TP
+.B initial_max_percent
+A new window is opened at most this percentage of the screen wide and high.
+An application's own minimum size wins.
+100 allows windows as large as the screen.
+Windows that ask for a position of their own keep it.
+Default 80, from 20 to 100.
+.TP
+.B wallpaper
+The path of an image file, for example
+.IR ~/Pictures/city.jpg .
+A leading
+.I ~
+stands for the home directory.
+The image is scaled to cover the screen and cropped from the center.
+Empty by default: then a wallpaper that another tool, such as
+.BR feh (1),
+has already set is kept, and otherwise a built\-in gradient is drawn.
+The path can be at most 511 characters long.
+.SS [theme]
+Colors are written as
+.BR #rrggbb ,
+.BR 0xrrggbb
+or
+.BR rrggbb .
+A value that is anything else, or that does not fit in 24 bits, gives the
+default.
+Options marked "fraction" are numbers from 0.0 to 1.0.
+.PP
+Window frames, popups and menus are drawn translucent: the wallpaper behind
+them is sampled and blurred, laid over with a tint, and given a light band
+along the top.
+.TP
+.B border_color
+Base color of window frames.
+Default
+.BR #3a3a3a .
+.TP
+.B focus_color
+Accent color of the focused window and of the outline shown while a window is
+moved.
+It is also the accent in the other Noco programs.
+Default
+.BR #5e9eff .
+.TP
+.B titlebar_text_color
+Color of the text in title bars.
+Default
+.BR #f0f0f0 .
+.TP
+.B titlebar_height
+Height of title bars in pixels.
+Default 28, from 24 to 100.
+.TP
+.B frame_margin
+Width in pixels of the frame at the left, right and bottom of a window.
+Default 6, from 0 to 40.
+.TP
+.B resize_padding
+How many pixels outside the visible frame of a window an edge or corner can
+still be grabbed for resizing.
+Default 6, from 0 to 40.
+.TP
+.B small_radius
+Radius in pixels of the rounded corners of small elements, such as the buttons
+in title bars.
+Default 6, from 0 to 32.
+.TP
+.B corner_radius
+Radius in pixels of the rounded corners of windows, popups and menus.
+Default 10, from 0 to 64.
+.TP
+.B panel_height
+Height of the panel in pixels.
+Default 42, from 16 to 200.
+.TP
+.B tint_r, tint_g, tint_b
+The red, green and blue parts of the tint.
+Fractions.
+Defaults 0.05, 0.12 and 0.24.
+.TP
+.B tint_alpha
+Opacity of the tint over window frames and popups.
+Fraction, default 0.60.
+.TP
+.B panel_tint_alpha
+Opacity of the tint over the panel.
+Fraction, default 0.32.
+.TP
+.B launcher_tint_alpha
+Opacity of the tint over the application menu.
+Fraction, default 0.42.
+.TP
+.B gloss_alpha
+Strength of the light band along the top.
+0 turns it off.
+Fraction, default 0.16.
+.TP
+.B border_alpha
+Opacity of the dark line of one pixel along the edge of the panel.
+Fraction, default 0.18.
+.TP
+.B blur_downscale
+How strongly the wallpaper is blurred behind window frames and popups.
+The wallpaper is shrunk by this factor, and then scaled up again; a larger
+factor gives a stronger blur and takes less time.
+Default 10, from 1 to 64.
+.TP
+.B panel_blur_downscale
+The same for the panel.
+Default 16, from 1 to 64.
+.SS [panel]
+.TP
+.B position
+.B bottom
+(the default) puts the panel at the bottom of the screen.
+Any other value puts it at the top.
+.SS [notifications]
+.TP
+.B width
+Width of a popup in pixels.
+Default 320, from 120 to 1000.
+.TP
+.B default_timeout_ms
+How long a popup stays, in milliseconds, when the sender does not ask for a
+positive timeout.
+Default 5000, from 0 to 600000.
+.TP
+.B margin
+Distance in pixels between the popups and the edge of the screen.
+Default 12, from 0 to 200.
+.TP
+.B spacing
+Distance in pixels between popups.
+Default 8, from 0 to 100.
+.TP
+.B position
+The corner of the screen where popups appear:
+.BR top\-right ,
+.BR top\-left ,
+.B bottom\-right
+or
+.BR bottom\-left .
+Default
+.BR top\-right .
+.SS [bindings]
+These options hold command lines.
+A command line that is 256 characters or longer is not accepted, and the
+default is kept.
+.PP
+.B launcher_cmd
+and
+.B terminal_cmd
+are run with
+.BR "/bin/sh \-c" .
+.B lock_cmd
+and
+.B power_cmd
+are split into words the way a shell does, but are run without a shell.
+.TP
+.B launcher_cmd
+Opens the application menu.
+Default
+.BR noco\-launcher .
+.TP
+.B terminal_cmd
+Opens a terminal, with
+.BR Mod+Return .
+Default
+.BR x\-terminal\-emulator .
+.TP
+.B lock_cmd
+Run by the
+.B Lock
+button of the application menu.
+Noco has no screen locker of its own.
+Default
+.BR "loginctl lock\-session" .
+.TP
+.B power_cmd
+Run by the
+.B Power
+button of the application menu.
+Default
+.BR "systemctl poweroff" .
+.SS [taskbar]
+.TP
+.B pinned_apps
+The applications pinned to the panel: a list of desktop file IDs, such as
+.IR firefox.desktop ,
+separated by semicolons.
+IDs that match no installed application are skipped.
+Empty by default.
+The list can be at most 4095 characters long.
+.IP
+Applications are normally pinned and unpinned from the application menu,
+which writes this option into the per\-user file, creating it if needed.
+Comments in the file are kept.
+.SH FILES
+.TP
+.I ~/.config/noco/noco.conf
+Per\-user configuration.
+.TP
+.I /etc/noco/noco.conf
+System\-wide configuration, used when the per\-user file does not exist.
+.SH SEE ALSO
+.BR noco\-wm (1),
+.BR noco\-panel (1),
+.BR noco\-launcher (1),
+.BR noco\-notifyd (1),
+.BR noco\-screenshot (1),
+.BR noco\-session (1)

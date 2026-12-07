@@ -7,15 +7,17 @@
 #   make lint             shellcheck the scripts, then build with -Werror
 #   make test             build noco-wm with AddressSanitizer and run tests/wm.sh
 #
-# Variables: PREFIX (default /usr/local), DESTDIR, XSESSIONSDIR.
+# Variables: PREFIX (default /usr/local), DESTDIR, XSESSIONSDIR, MANDIR.
 
 PREFIX       ?= /usr/local
 BINDIR       ?= $(PREFIX)/bin
 APPLICATIONSDIR ?= $(PREFIX)/share/applications
 XSESSIONSDIR ?= /usr/share/xsessions
+MANDIR       ?= $(PREFIX)/share/man
 
 COMPONENTS = wm panel launcher notifyd screenshot
 PROGRAMS   = noco-wm noco-panel noco-launcher noco-notifyd noco-screenshot
+MAN1       = $(addsuffix .1,$(PROGRAMS) noco-session)
 
 # The components compile the shared sources in shell/ into the same object
 # files, so they must be built one after another, never in parallel.
@@ -36,11 +38,15 @@ install: all
 	install -Dm755 session/noco-session $(DESTDIR)$(BINDIR)/noco-session
 	install -Dm644 screenshot/noco-screenshot.desktop $(DESTDIR)$(APPLICATIONSDIR)/noco-screenshot.desktop
 	install -Dm644 session/noco.desktop $(DESTDIR)$(XSESSIONSDIR)/noco.desktop
+	for page in $(MAN1); do install -Dm644 man/$$page $(DESTDIR)$(MANDIR)/man1/$$page || exit 1; done
+	install -Dm644 man/noco.conf.5 $(DESTDIR)$(MANDIR)/man5/noco.conf.5
 
 uninstall:
 	rm -f $(addprefix $(DESTDIR)$(BINDIR)/,$(PROGRAMS) noco-session)
 	rm -f $(DESTDIR)$(APPLICATIONSDIR)/noco-screenshot.desktop
 	rm -f $(DESTDIR)$(XSESSIONSDIR)/noco.desktop
+	rm -f $(addprefix $(DESTDIR)$(MANDIR)/man1/,$(MAN1))
+	rm -f $(DESTDIR)$(MANDIR)/man5/noco.conf.5
 
 # Needs shellcheck.
 lint:

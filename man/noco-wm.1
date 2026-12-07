@@ -1,0 +1,132 @@
+.TH NOCO\-WM 1 "December 2026" "noco 0.1.1" "User Commands"
+.SH NAME
+noco\-wm \- window manager of the Noco desktop
+.SH SYNOPSIS
+.B noco\-wm
+.SH DESCRIPTION
+.B noco\-wm
+is the window manager of Noco, a small desktop environment for the X Window
+System.
+It puts a frame with a title bar around each window, lets you move and resize
+windows, provides workspaces and a task switcher, and draws the desktop
+background.
+.PP
+Noco does not use a compositor.
+Window frames are drawn translucent by sampling and blurring the wallpaper
+behind them.
+.PP
+.B noco\-wm
+takes no arguments.
+It needs an X server with the SHAPE extension.
+If another window manager is already running, it says so on standard error and
+exits with status 1.
+It is normally started by
+.BR noco\-session (1),
+and the session ends when it exits.
+.PP
+The configuration is read once, when the program starts; see
+.BR noco.conf (5).
+To apply a change, restart
+.B noco\-wm
+by logging out and in.
+.SH MOUSE
+.TP
+Click in a window
+Focus the window.
+Focus does not follow the pointer.
+.TP
+Drag the title bar
+Move the window.
+An outline is shown, and the window moves when you release the button.
+.TP
+Double\-click the title bar
+Maximize the window, or restore it.
+.TP
+Drag an edge or corner
+Resize the window.
+The grab zone includes a few pixels outside the visible border.
+.TP
+.B Mod+drag
+Move the window, grabbing it from anywhere inside it.
+.TP
+.B Mod+right drag
+Resize the window.
+.PP
+New windows open centered, and at most
+.B initial_max_percent
+percent of the screen wide and high.
+A program that asks for a position of its own keeps it, and dialogs open
+centered over their parent window.
+.SH KEYBOARD
+.B Mod
+is the Super key by default.
+The
+.B mod_key
+option selects Alt instead.
+.TP
+.B Mod+Return
+Open a terminal, using the
+.B terminal_cmd
+option.
+.TP
+.B Mod+D
+Open the application menu, or close it if it is open.
+The menu is started with the
+.B launcher_cmd
+option.
+.TP
+.B Mod+Q
+Close the window.
+.TP
+.B Mod+F
+Maximize the window, or restore it.
+.TP
+.B Mod+M
+Minimize the window.
+.TP
+.B Mod+Left, Right, Up, Down
+Snap the window to an edge of the screen.
+.TP
+.B Mod+Tab, Mod+Shift+Tab
+Switch between windows, forward and backward.
+.TP
+.B Mod+1 ... Mod+9
+Go to a workspace.
+.TP
+.B Mod+Shift+1 ... Mod+Shift+9
+Move the window to a workspace.
+.TP
+.B Ctrl+Alt+Left, Ctrl+Alt+Up
+Go to the previous workspace.
+.TP
+.B Ctrl+Alt+Right, Ctrl+Alt+Down
+Go to the next workspace.
+.PP
+The number of workspaces is set by
+.BR workspace_count .
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X display to manage.
+.TP
+.B XDG_CONFIG_HOME
+Where the per\-user configuration is looked for.
+It defaults to
+.IR ~/.config .
+.SH FILES
+.TP
+.I ~/.config/noco/noco.conf
+Per\-user configuration.
+.TP
+.I /etc/noco/noco.conf
+System\-wide configuration, used when the per\-user file does not exist.
+.SH BUGS
+Window previews in the task switcher can be out of date for windows hidden
+behind others, because without a compositor their contents cannot be read.
+.SH SEE ALSO
+.BR noco\-session (1),
+.BR noco\-panel (1),
+.BR noco\-launcher (1),
+.BR noco\-notifyd (1),
+.BR noco\-screenshot (1),
+.BR noco.conf (5)

@@ -1,0 +1,61 @@
+.TH NOCO\-NOTIFYD 1 "December 2026" "noco 0.1.1" "User Commands"
+.SH NAME
+noco\-notifyd \- notification daemon of the Noco desktop
+.SH SYNOPSIS
+.B noco\-notifyd
+.SH DESCRIPTION
+.B noco\-notifyd
+is the notification daemon of Noco, a small desktop environment for the X
+Window System.
+It implements the
+.B org.freedesktop.Notifications
+interface on the D\-Bus session bus, and shows each notification as a popup.
+Popups are drawn translucent by sampling and blurring the wallpaper, and
+appear on the primary monitor only.
+.PP
+Only the summary, the body text and the icon name of a notification are used.
+The daemon advertises only the
+.B body
+capability.
+It supports no actions and keeps no history.
+Long texts are shortened.
+A notification that replaces an earlier one takes its place.
+.PP
+A popup stays for the timeout that the sender asks for, if it is positive, and
+otherwise for the time set by
+.BR default_timeout_ms .
+The size and spacing of the popups, and the corner of the screen they appear
+in, are set in the
+.B [notifications]
+section; see
+.BR noco.conf (5).
+.PP
+.B noco\-notifyd
+takes no arguments.
+Its configuration is read once, when the program starts.
+Only one notification daemon can run in a session.
+If another one already owns the bus name,
+.B noco\-notifyd
+reports this on standard error.
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X display to use.
+.TP
+.B DBUS_SESSION_BUS_ADDRESS
+The D\-Bus session bus to connect to.
+.TP
+.B XDG_CONFIG_HOME
+Where the per\-user configuration is looked for.
+It defaults to
+.IR ~/.config .
+.SH FILES
+.TP
+.I ~/.config/noco/noco.conf
+Per\-user configuration.
+.TP
+.I /etc/noco/noco.conf
+System\-wide configuration, used when the per\-user file does not exist.
+.SH SEE ALSO
+.BR noco\-session (1),
+.BR noco.conf (5)

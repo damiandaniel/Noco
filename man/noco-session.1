@@ -1,0 +1,53 @@
+.TH NOCO\-SESSION 1 "December 2026" "noco 0.1.1" "User Commands"
+.SH NAME
+noco\-session \- start the Noco desktop session
+.SH SYNOPSIS
+.B noco\-session
+.SH DESCRIPTION
+.B noco\-session
+starts a Noco session on the current X display.
+Noco is a small desktop environment for the X Window System.
+.PP
+It starts
+.BR noco\-wm (1),
+waits a moment for the window manager to claim the root window, and then
+starts
+.BR noco\-notifyd (1)
+and
+.BR noco\-panel (1).
+The session lasts as long as the window manager does.
+When
+.B noco\-wm
+exits, the notification daemon and the panel are stopped, and
+.B noco\-session
+exits with the status of the window manager.
+.PP
+Nothing else is started: the application menu is started on demand, and Noco
+has no screen locker or autostart of its own.
+.PP
+.B noco\-session
+takes no arguments.
+The programs it starts must be found through
+.BR PATH .
+.SH USAGE
+Choose
+.B Noco
+in the display manager.
+The installation provides an X session entry for it.
+To start the session from a text console instead, put this in
+.IR ~/.xinitrc :
+.PP
+.RS
+.nf
+exec noco\-session
+.fi
+.RE
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X display to run on.
+.SH SEE ALSO
+.BR noco\-wm (1),
+.BR noco\-panel (1),
+.BR noco\-notifyd (1),
+.BR noco.conf (5)

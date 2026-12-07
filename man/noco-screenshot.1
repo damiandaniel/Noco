@@ -1,0 +1,66 @@
+.TH NOCO\-SCREENSHOT 1 "December 2026" "noco 0.1.1" "User Commands"
+.SH NAME
+noco\-screenshot \- screenshot tool of the Noco desktop
+.SH SYNOPSIS
+.B noco\-screenshot
+.SH DESCRIPTION
+.B noco\-screenshot
+captures the screen, a window or an area, and saves the result as a PNG file.
+It is part of Noco, a small desktop environment for the X Window System.
+.PP
+A small window offers the three kinds of capture.
+The window hides itself before the capture is made.
+.TP
+Full screen
+Captures the whole screen.
+.TP
+Window
+The pointer turns into a crosshair; click a window to capture it.
+The frame that
+.BR noco\-wm (1)
+draws around the window is part of the capture.
+Clicking the desktop itself captures nothing.
+.TP
+Area
+The screen is frozen while you drag out a rectangle, so that the capture matches
+what you saw when you started dragging.
+.PP
+.B Escape
+cancels.
+.PP
+Screenshots are saved in
+.IR ~/.noco\-screenshots/ ,
+which is created with mode 0700 if it does not exist.
+A file is named from the local date and time and the kind of capture, for
+example
+.IR 20261206\-221530\-area.png .
+If that name is already taken, a counter is added to it.
+A message with the path of each saved file is printed on standard output.
+Errors are reported on standard error.
+.PP
+.B noco\-screenshot
+takes no arguments.
+Its configuration is read once, when the program starts; see
+.BR noco.conf (5).
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X display to capture.
+.TP
+.B XDG_CONFIG_HOME
+Where the per\-user configuration is looked for.
+It defaults to
+.IR ~/.config .
+.SH FILES
+.TP
+.I ~/.noco\-screenshots/
+Where screenshots are saved.
+.TP
+.I ~/.config/noco/noco.conf
+Per\-user configuration.
+.TP
+.I /etc/noco/noco.conf
+System\-wide configuration, used when the per\-user file does not exist.
+.SH SEE ALSO
+.BR noco\-wm (1),
+.BR noco.conf (5)
