@@ -37,6 +37,7 @@ Packages:
 
 To run:
 
+- optionally, the Roboto Mono font and the AdwaitaLegacy icon theme (`adwaita-icon-theme-legacy` on Debian), which are the defaults
 - an X server with the SHAPE extension
 - a D-Bus session bus, for `noco-notifyd`
 - a terminal emulator. The default `terminal_cmd` is `x-terminal-emulator`, which Debian and Ubuntu provide. Elsewhere, set `terminal_cmd`.
@@ -71,7 +72,7 @@ Noco is configured only by editing a file. The first of these that exists is use
 
 Without a file, built-in defaults apply. `config/noco.conf` lists every option with its default, and `noco.conf(5)` describes them. Numbers outside the valid range are clamped. A file that cannot be parsed is ignored, with a message on standard error.
 
-Sections: `[general]` (modifier key, gaps, borders, number of workspaces, initial window size, wallpaper), `[theme]` (colors, radii, glass tint and blur), `[panel]`, `[bindings]` (launcher, terminal, lock and power commands), `[notifications]` and `[taskbar]` (pinned applications).
+Sections: `[general]` (modifier key, gaps, borders, number of workspaces, initial window size, wallpaper), `[theme]` (colors, radii, glass tint and blur, font, icon theme), `[panel]`, `[bindings]` (launcher, terminal, lock and power commands), `[notifications]` and `[taskbar]` (pinned applications).
 
 Configuration is read when a program starts. Restart the affected program to apply a change; for `wallpaper` and the window manager options, restart `noco-wm` (log out and in).
 

@@ -240,7 +240,7 @@ static gboolean area_on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
         char dims[32];
         snprintf(dims, sizeof(dims), "%d x %d", w, h);
         cairo_set_source_rgba(cr, 1, 1, 1, 0.9);
-        cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+        cairo_select_font_face(cr, a->app->cfg.font, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
         cairo_set_font_size(cr, 12);
         cairo_move_to(cr, x + 4, y - 6 < 12 ? y + h + 16 : y - 6);
         cairo_show_text(cr, dims);
@@ -416,6 +416,7 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
 }
 
 static void apply_css(const NocoConfig *cfg) {
+    noco_apply_icon_theme(cfg);
     char *base = noco_generate_base_css(cfg);
     char *extra = g_strdup(
         "#shot-mode-btn { min-height: 56px; font-size: 13px; }"

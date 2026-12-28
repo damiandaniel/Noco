@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `font` and `icon_theme` options in `[theme]`. The defaults are Roboto Mono and AdwaitaLegacy. If the icon theme is not installed, the system's theme is used.
+
 ### Changed
 
 - Clicking a pinned application switches to its window if it has one, and goes through its windows on repeated clicks. Middle-click or Shift-click starts a new instance.

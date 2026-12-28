@@ -36,6 +36,8 @@ typedef struct {
     int workspace_count;
     int initial_max_percent;
     char wallpaper[512];
+    char font[128];
+    char icon_theme[128];
     char launcher_cmd[256];
     char terminal_cmd[256];
 

@@ -40,6 +40,9 @@ static void set_defaults(NocoConfig *cfg) {
 
     cfg->wallpaper[0] = '\0';
 
+    g_strlcpy(cfg->font, "Roboto Mono", sizeof(cfg->font));
+    g_strlcpy(cfg->icon_theme, "AdwaitaLegacy", sizeof(cfg->icon_theme));
+
     g_strlcpy(cfg->launcher_cmd, "noco-launcher", sizeof(cfg->launcher_cmd));
     g_strlcpy(cfg->terminal_cmd, "x-terminal-emulator", sizeof(cfg->terminal_cmd));
 
@@ -184,6 +187,9 @@ void noco_config_load(NocoConfig *cfg) {
     cfg->tint_b              = get_double(kf, "theme", "tint_b", cfg->tint_b, 0.0, 1.0);
     cfg->tint_alpha          = get_double(kf, "theme", "tint_alpha", cfg->tint_alpha, 0.0, 1.0);
     cfg->border_alpha        = get_double(kf, "theme", "border_alpha", cfg->border_alpha, 0.0, 1.0);
+
+    get_string(kf, "theme", "font", cfg->font, sizeof(cfg->font));
+    get_string(kf, "theme", "icon_theme", cfg->icon_theme, sizeof(cfg->icon_theme));
 
     char *position = g_key_file_get_string(kf, "panel", "position", NULL);
     if (position) {

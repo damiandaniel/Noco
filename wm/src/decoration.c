@@ -167,7 +167,7 @@ void redraw_decorations(WmState *wm, Client *c) {
 
     char title[128];
     noco_get_window_title(wm->dpy, c->win, title, sizeof(title));
-    cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_select_font_face(cr, wm->cfg.font, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
     cairo_set_font_size(cr, 12);
     cairo_set_source_rgba(cr,
         ((wm->cfg.titlebar_text_color >> 16) & 0xFF) / 255.0,

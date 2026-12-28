@@ -471,6 +471,7 @@ static void on_lock_clicked(GtkButton *btn, gpointer data) {
 }
 
 static void apply_css(const NocoConfig *cfg) {
+    noco_apply_icon_theme(cfg);
     char *base = noco_generate_base_css(cfg);
     char *extra = g_strdup(
         "#search-entry { font-size: 14px; }"

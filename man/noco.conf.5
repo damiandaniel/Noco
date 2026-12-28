@@ -143,6 +143,21 @@ Fraction, default 0.60.
 Opacity of the tint over the panel.
 Fraction, default 0.32.
 .TP
+.B font
+Font family for all text.
+If it is not installed, another font is used in its place.
+The name can be at most 127 characters long.
+Default
+.BR "Roboto Mono" .
+.TP
+.B icon_theme
+Icon theme of the panel, the application menu, notifications and the
+screenshot tool.
+The system's theme is used if this one is not installed, or if the value is
+empty.
+Default
+.BR AdwaitaLegacy .
+.TP
 .B launcher_tint_alpha
 Opacity of the tint over the application menu.
 Fraction, default 0.42.

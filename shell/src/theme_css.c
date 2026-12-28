@@ -1,12 +1,36 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <glib.h>
+#include <gtk/gtk.h>
 #include "theme_css.h"
 
 static void rgb_from_ulong(unsigned long v, int *r, int *g, int *b) {
     *r = (v >> 16) & 0xFF;
     *g = (v >> 8) & 0xFF;
     *b = v & 0xFF;
+}
+
+static gboolean icon_theme_installed(const char *name) {
+    const char *const *dirs = g_get_system_data_dirs();
+    char *path = g_build_filename(g_get_home_dir(), ".icons", name, "index.theme", NULL);
+    gboolean found = g_file_test(path, G_FILE_TEST_EXISTS);
+    g_free(path);
+
+    path = g_build_filename(g_get_user_data_dir(), "icons", name, "index.theme", NULL);
+    found = found || g_file_test(path, G_FILE_TEST_EXISTS);
+    g_free(path);
+
+    for (int i = 0; !found && dirs[i]; i++) {
+        path = g_build_filename(dirs[i], "icons", name, "index.theme", NULL);
+        found = g_file_test(path, G_FILE_TEST_EXISTS);
+        g_free(path);
+    }
+    return found;
+}
+
+void noco_apply_icon_theme(const NocoConfig *cfg) {
+    if (!cfg->icon_theme[0] || !icon_theme_installed(cfg->icon_theme)) return;
+    g_object_set(gtk_settings_get_default(),
+        "gtk-icon-theme-name", cfg->icon_theme, NULL);
 }
 
 char *noco_generate_base_css(const NocoConfig *cfg) {
@@ -16,9 +40,14 @@ char *noco_generate_base_css(const NocoConfig *cfg) {
     rgb_from_ulong(cfg->titlebar_text_color, &tr, &tg, &tb);
     int radius = cfg->small_radius;
 
+    /* The name goes inside a quoted CSS string. */
+    char font[sizeof(cfg->font)];
+    g_strlcpy(font, cfg->font, sizeof(font));
+    g_strdelimit(font, "'\"\\\n\r", ' ');
+
     return g_strdup_printf(
         "* {"
-        "  font-family: 'Inter', 'Segoe UI', 'Noto Sans', sans-serif;"
+        "  font-family: '%s', monospace, sans-serif;"
         "}"
         "window, .background {"
         "  background: transparent;"
@@ -87,6 +116,7 @@ char *noco_generate_base_css(const NocoConfig *cfg) {
         "  border: none;"
         "  border-radius: %dpx;"
         "}",
+        font,
         tr, tg, tb,
         tr, tg, tb,
         tr, tg, tb,

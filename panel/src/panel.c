@@ -507,6 +507,7 @@ static void build_workspace_switcher(Panel *p) {
 }
 
 static void apply_css(const NocoConfig *cfg) {
+    noco_apply_icon_theme(cfg);
     char *base = noco_generate_base_css(cfg);
     char *extra = g_strdup_printf(
         "#ws-button {"

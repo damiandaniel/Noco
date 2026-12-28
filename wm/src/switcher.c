@@ -112,7 +112,7 @@ static void switcher_draw(WmState *wm) {
 
         char title[128];
         noco_get_window_title(wm->dpy, c->win, title, sizeof(title));
-        cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+        cairo_select_font_face(cr, wm->cfg.font, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
         cairo_set_font_size(cr, 12);
         cairo_set_source_rgba(cr, 1, 1, 1, 0.9);
         cairo_move_to(cr, 10, CARD_H - 10);

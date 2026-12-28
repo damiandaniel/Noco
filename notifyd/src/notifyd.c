@@ -307,6 +307,7 @@ static void on_name_lost(GDBusConnection *conn, const gchar *name, gpointer user
 }
 
 static void apply_css(const NocoConfig *cfg) {
+    noco_apply_icon_theme(cfg);
     char *base = noco_generate_base_css(cfg);
     GtkCssProvider *provider = gtk_css_provider_new();
     gtk_css_provider_load_from_data(provider, base, -1, NULL);
