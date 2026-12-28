@@ -178,11 +178,22 @@ void redraw_decorations(WmState *wm, Client *c) {
     cairo_text_extents_t ext;
     cairo_text_extents(cr, title, &ext);
     double text_y = wm->cfg.titlebar_height / 2.0 - ext.height / 2.0 - ext.y_bearing;
-    cairo_move_to(cr, 10, text_y);
-    cairo_show_text(cr, title);
-
     int rects[3][4];
     button_rects(wm, c, rects);
+
+    /* Long titles stop short of the buttons. */
+    int buttons_left = rects[0][0];
+    for (int i = 1; i < 3; i++) {
+        if (rects[i][0] < buttons_left) buttons_left = rects[i][0];
+    }
+    cairo_save(cr);
+    cairo_rectangle(cr, 0, 0, buttons_left > 6 ? buttons_left - 6 : 0,
+        wm->cfg.titlebar_height);
+    cairo_clip(cr);
+    cairo_move_to(cr, 10, text_y);
+    cairo_show_text(cr, title);
+    cairo_restore(cr);
+
     int types[3] = {HIT_CLOSE, HIT_MAXIMIZE, HIT_MINIMIZE};
     for (int i = 0; i < 3; i++) {
         double bx = rects[i][0], by = rects[i][1], bw = rects[i][2], bh = rects[i][3];

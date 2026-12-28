@@ -115,6 +115,8 @@ static void switcher_draw(WmState *wm) {
         cairo_select_font_face(cr, wm->cfg.font, CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
         cairo_set_font_size(cr, 12);
         cairo_set_source_rgba(cr, 1, 1, 1, 0.9);
+        cairo_rectangle(cr, 0, 0, CARD_W - 10, CARD_H);
+        cairo_clip(cr);
         cairo_move_to(cr, 10, CARD_H - 10);
         cairo_show_text(cr, title);
 
