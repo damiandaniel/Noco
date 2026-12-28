@@ -11,6 +11,10 @@
 - Long window titles are cut off before the title bar buttons and at the edge of the task switcher cards.
 - Clicking a pinned application switches to its window if it has one, and goes through its windows on repeated clicks. Middle-click or Shift-click starts a new instance.
 
+### Fixed
+
+- `noco-notifyd` no longer crashes when it shows a notification.
+
 ## 0.1.1 - 2026-12-07
 
 ### Added

@@ -114,8 +114,8 @@ static NotifPopup *find_popup(NotifyDaemon *d, guint32 id) {
 
 static gboolean on_popup_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     NotifPopup *p = (NotifPopup *)data;
-    NotifyDaemon *d = g_object_get_data(G_OBJECT(widget), "daemon");
     (void)widget;
+    NotifyDaemon *d = g_object_get_data(G_OBJECT(p->window), "daemon");
     noco_draw_pseudo_transparent(cr, &d->wc, &d->cfg,
         p->x, p->y, p->w, p->h, d->cfg.corner_radius, NOCO_CORNER_ALL);
     return FALSE;
