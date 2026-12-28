@@ -4,6 +4,7 @@
 
 ### Added
 
+- Right-clicking a window or a pinned application on the taskbar offers to pin or unpin it.
 - `install.sh` builds Roboto Mono and AdwaitaLegacy from source and installs them if they are missing.
 - `font` and `icon_theme` options in `[theme]`. The defaults are Roboto Mono and AdwaitaLegacy. If the icon theme is not installed, the system's theme is used.
 

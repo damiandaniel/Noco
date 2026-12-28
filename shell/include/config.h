@@ -53,5 +53,8 @@ typedef struct {
 
 void noco_config_load(NocoConfig *cfg);
 void noco_config_set_pinned_apps(const char *pinned_apps);
+int noco_config_is_pinned(const NocoConfig *cfg, const char *app_id);
+/* Pins the application, or unpins it if it is pinned, and saves the list. */
+void noco_config_toggle_pinned(NocoConfig *cfg, const char *app_id);
 
 #endif

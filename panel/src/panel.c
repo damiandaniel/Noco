@@ -333,6 +333,95 @@ static Window find_app_window(Panel *p, GDesktopAppInfo *info) {
     return newest_here != None ? newest_here : newest;
 }
 
+static void refresh_pinned(Panel *p);
+
+/* Returns the desktop file ID of the application a window belongs to, or NULL
+ * if no entry matches. An entry that names the window class itself wins. */
+static char *find_window_app_id(Panel *p, Window w) {
+    GList *apps = g_app_info_get_all();
+    const char *found = NULL;
+
+    for (GList *it = apps; it; it = it->next) {
+        GAppInfo *info = it->data;
+        if (!G_IS_DESKTOP_APP_INFO(info) || !g_app_info_should_show(info)) continue;
+        GDesktopAppInfo *desktop = G_DESKTOP_APP_INFO(info);
+        if (!window_matches_app(p, w, desktop)) continue;
+
+        if (!found) found = g_app_info_get_id(info);
+        if (g_desktop_app_info_get_startup_wm_class(desktop)) {
+            found = g_app_info_get_id(info);
+            break;
+        }
+    }
+
+    char *id = g_strdup(found);
+    g_list_free_full(apps, g_object_unref);
+    return id;
+}
+
+/* The menu items carry their own copy of the application ID, because the
+ * panel rebuilds its buttons while a menu is open. */
+static void on_pin_item(GtkMenuItem *item, gpointer data) {
+    Panel *p = (Panel *)data;
+    noco_config_toggle_pinned(&p->cfg, g_object_get_data(G_OBJECT(item), "app-id"));
+    refresh_pinned(p);
+}
+
+static void on_new_window_item(GtkMenuItem *item, gpointer data) {
+    (void)data;
+    GDesktopAppInfo *info = g_desktop_app_info_new(
+        g_object_get_data(G_OBJECT(item), "app-id"));
+    if (!info) return;
+    g_app_info_launch(G_APP_INFO(info), NULL, NULL, NULL);
+    g_object_unref(info);
+}
+
+static GtkWidget *add_menu_item(GtkWidget *menu, const char *label,
+        const char *app_id, GCallback activate, Panel *p) {
+    GtkWidget *item = gtk_menu_item_new_with_label(label);
+    g_object_set_data_full(G_OBJECT(item), "app-id", g_strdup(app_id), g_free);
+    if (activate) g_signal_connect(item, "activate", activate, p);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    return item;
+}
+
+static void popup_app_menu(Panel *p, const char *app_id, int new_window,
+        GdkEventButton *event) {
+    GtkWidget *menu = gtk_menu_new();
+    if (!app_id) {
+        GtkWidget *item = add_menu_item(menu, "Cannot pin this window",
+            NULL, NULL, p);
+        gtk_widget_set_sensitive(item, FALSE);
+    } else {
+        if (new_window) {
+            add_menu_item(menu, "Open new window", app_id,
+                G_CALLBACK(on_new_window_item), p);
+        }
+        add_menu_item(menu, noco_config_is_pinned(&p->cfg, app_id)
+            ? "Unpin from taskbar" : "Pin to taskbar",
+            app_id, G_CALLBACK(on_pin_item), p);
+    }
+    gtk_widget_show_all(menu);
+    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
+}
+
+static gboolean on_pinned_pressed(GtkWidget *btn, GdkEventButton *event, gpointer data) {
+    if (!gdk_event_triggers_context_menu((GdkEvent *)event)) return FALSE;
+    GAppInfo *info = g_object_get_data(G_OBJECT(btn), "pinned-app-info");
+    popup_app_menu((Panel *)data, g_app_info_get_id(info), 1, event);
+    return TRUE;
+}
+
+static gboolean on_task_pressed(GtkWidget *btn, GdkEventButton *event, gpointer data) {
+    if (!gdk_event_triggers_context_menu((GdkEvent *)event)) return FALSE;
+    Panel *p = (Panel *)data;
+    Window w = (Window)(intptr_t)g_object_get_data(G_OBJECT(btn), "task-window");
+    char *app_id = find_window_app_id(p, w);
+    popup_app_menu(p, app_id, 0, event);
+    g_free(app_id);
+    return TRUE;
+}
+
 static void launch_pinned(GtkWidget *btn) {
     GAppInfo *info = g_object_get_data(G_OBJECT(btn), "pinned-app-info");
     if (!info) return;
@@ -391,6 +480,8 @@ static void refresh_pinned(Panel *p) {
 
         g_object_set_data_full(G_OBJECT(btn), "pinned-app-info", info, g_object_unref);
         g_signal_connect(btn, "clicked", G_CALLBACK(on_pinned_clicked), p);
+        g_signal_connect(btn, "button-press-event",
+            G_CALLBACK(on_pinned_pressed), p);
         g_signal_connect(btn, "button-release-event",
             G_CALLBACK(on_pinned_released), p);
 
@@ -444,6 +535,8 @@ static void refresh_tasks(Panel *p) {
 
         g_object_set_data(G_OBJECT(btn), "task-window", (gpointer)(intptr_t)w);
         g_signal_connect(btn, "clicked", G_CALLBACK(on_task_clicked), p);
+        g_signal_connect(btn, "button-press-event",
+            G_CALLBACK(on_task_pressed), p);
 
         gtk_box_pack_start(GTK_BOX(p->task_box), btn, FALSE, FALSE, 0);
     }

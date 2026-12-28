@@ -249,3 +249,40 @@ void noco_config_set_pinned_apps(const char *pinned_apps) {
     g_key_file_free(kf);
     g_free(path);
 }
+
+int noco_config_is_pinned(const NocoConfig *cfg, const char *app_id) {
+    if (!app_id) return 0;
+    char **parts = g_strsplit(cfg->pinned_apps, ";", -1);
+    int found = g_strv_contains((const char *const *)parts, app_id);
+    g_strfreev(parts);
+    return found;
+}
+
+void noco_config_toggle_pinned(NocoConfig *cfg, const char *app_id) {
+    if (!app_id) return;
+    GString *out = g_string_new(NULL);
+    int removed = 0;
+
+    char **parts = g_strsplit(cfg->pinned_apps, ";", -1);
+    for (int i = 0; parts[i]; i++) {
+        if (!*parts[i]) continue;
+        if (!strcmp(parts[i], app_id)) { removed = 1; continue; }
+        if (out->len > 0) g_string_append_c(out, ';');
+        g_string_append(out, parts[i]);
+    }
+    g_strfreev(parts);
+    if (!removed) {
+        if (out->len > 0) g_string_append_c(out, ';');
+        g_string_append(out, app_id);
+    }
+
+    /* Refuse to store a list that no longer fits. Truncating it would cut
+     * the last app id in half and pin something that does not exist. */
+    if (out->len >= sizeof(cfg->pinned_apps)) {
+        g_printerr("noco: too many pinned apps, not pinning %s\n", app_id);
+    } else {
+        g_strlcpy(cfg->pinned_apps, out->str, sizeof(cfg->pinned_apps));
+        noco_config_set_pinned_apps(cfg->pinned_apps);
+    }
+    g_string_free(out, TRUE);
+}

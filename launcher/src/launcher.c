@@ -132,56 +132,10 @@ static void launch_app(Launcher *l, GAppInfo *info) {
     gtk_main_quit();
 }
 
-static int is_pinned(Launcher *l, const char *app_id) {
-    if (!app_id || !l->cfg.pinned_apps[0]) return 0;
-    char *copy = g_strdup(l->cfg.pinned_apps);
-    char **parts = g_strsplit(copy, ";", -1);
-    int found = 0;
-    for (int i = 0; parts[i]; i++) {
-        if (!strcmp(parts[i], app_id)) { found = 1; break; }
-    }
-    g_strfreev(parts);
-    g_free(copy);
-    return found;
-}
-
-static void toggle_pin(Launcher *l, const char *app_id) {
-    if (!app_id) return;
-    GString *out = g_string_new(NULL);
-    int removed = 0;
-
-    if (l->cfg.pinned_apps[0]) {
-        char **parts = g_strsplit(l->cfg.pinned_apps, ";", -1);
-        for (int i = 0; parts[i]; i++) {
-            if (!*parts[i]) continue;
-            if (!strcmp(parts[i], app_id)) { removed = 1; continue; }
-            if (out->len > 0) g_string_append_c(out, ';');
-            g_string_append(out, parts[i]);
-        }
-        g_strfreev(parts);
-    }
-    if (!removed) {
-        if (out->len > 0) g_string_append_c(out, ';');
-        g_string_append(out, app_id);
-    }
-
-    /* Refuse to store a list that no longer fits. Truncating it would cut
-     * the last app id in half and pin something that does not exist. */
-    if (out->len >= sizeof(l->cfg.pinned_apps)) {
-        g_printerr("noco-launcher: too many pinned apps, not pinning %s\n", app_id);
-        g_string_free(out, TRUE);
-        return;
-    }
-
-    g_strlcpy(l->cfg.pinned_apps, out->str, sizeof(l->cfg.pinned_apps));
-    g_string_free(out, TRUE);
-    noco_config_set_pinned_apps(l->cfg.pinned_apps);
-}
-
 static void on_pin_menu_item(GtkMenuItem *item, gpointer data) {
     Launcher *l = (Launcher *)data;
     const char *app_id = g_object_get_data(G_OBJECT(item), "app-id-str");
-    toggle_pin(l, app_id);
+    noco_config_toggle_pinned(&l->cfg, app_id);
 }
 
 static void on_pin_menu_deactivate(GtkMenuShell *menu, gpointer data);
@@ -199,7 +153,7 @@ static gboolean on_apps_list_button_press(GtkWidget *widget, GdkEventButton *eve
     const char *app_id = g_app_info_get_id(info);
     if (!app_id) return FALSE;
 
-    int pinned = is_pinned(l, app_id);
+    int pinned = noco_config_is_pinned(&l->cfg, app_id);
     GtkWidget *menu = gtk_menu_new();
     GtkWidget *item = gtk_menu_item_new_with_label(pinned ? "Unpin from taskbar" : "Pin to taskbar");
     g_object_set_data_full(G_OBJECT(item), "app-id-str", g_strdup(app_id), g_free);
