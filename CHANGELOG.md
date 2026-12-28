@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Clicking a pinned application switches to its window if it has one, and goes through its windows on repeated clicks. Middle-click or Shift-click starts a new instance.
+
 ## 0.1.1 - 2026-12-07
 
 ### Added

@@ -110,7 +110,7 @@ Configuration is read when a program starts. Restart the affected program to app
 - The panel, the launcher and notification popups appear on the primary monitor only.
 - There is no lock screen. `lock_cmd` runs an external command.
 - The notification daemon keeps no history and supports no actions.
-- A pinned application always starts a new instance.
+- Pinned applications are matched to windows by their window class. If a desktop entry and its windows disagree, clicking starts a new instance.
 
 ## Tests
 

@@ -55,9 +55,13 @@ lint:
 	CFLAGS=-Werror $(MAKE) all
 	@$(MAKE) clean
 
-# Needs Xvfb, xdotool, xwininfo and xprop. The sanitizer build is removed
+# The other tests need Xvfb, xdotool, xwininfo and xprop. The sanitizer build is removed
 # afterwards, pass or fail, so it never gets mixed into a normal build.
 test:
+	@mkdir -p tests/build
+	$(CC) -Wall -Wextra -std=c11 -Ipanel/include -o tests/build/app-match \
+		tests/app-match.c panel/src/appmatch.c $$(pkg-config --cflags --libs gio-unix-2.0)
+	tests/build/app-match; status=$$?; rm -rf tests/build; exit $$status
 	@$(MAKE) -C wm clean
 	CFLAGS="-g -fsanitize=address" LDFLAGS="-fsanitize=address" $(MAKE) -C wm
 	tests/wm.sh wm/noco-wm; status=$$?; $(MAKE) -C wm clean; exit $$status

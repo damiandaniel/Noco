@@ -1,6 +1,7 @@
 #include <gtk/gtk.h>
 #include <gdk/gdkx.h>
 #include <X11/Xatom.h>
+#include <X11/Xutil.h>
 #include <gio/gio.h>
 #include <gio/gdesktopappinfo.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 #include "singleton.h"
 #include "monitor.h"
 #include "xprop.h"
+#include "appmatch.h"
 
 typedef struct {
     NocoConfig cfg;
@@ -284,13 +286,83 @@ static GdkPixbuf *get_window_icon(Display *dpy, Window win, int target_size) {
     return scaled;
 }
 
-static void on_pinned_clicked(GtkButton *btn, gpointer data) {
-    (void)data;
+static int window_matches_app(Panel *p, Window w, GDesktopAppInfo *info) {
+    XClassHint hint = {0};
+    GdkDisplay *display = gdk_display_get_default();
+
+    /* The window may be gone by now, which must not take the panel down. */
+    gdk_x11_display_error_trap_push(display);
+    Status ok = XGetClassHint(p->dpy, w, &hint);
+    gdk_x11_display_error_trap_pop_ignored(display);
+    if (!ok) return 0;
+
+    int match = noco_app_matches_class(info, hint.res_name, hint.res_class);
+    if (hint.res_name) XFree(hint.res_name);
+    if (hint.res_class) XFree(hint.res_class);
+    return match;
+}
+
+/* Returns the window to switch to for a pinned application, or None if it has
+ * no window. If one of its windows is already active, this is the next one, so
+ * that repeated clicks go through all of them. Otherwise windows on the
+ * current workspace come first. */
+static Window find_app_window(Panel *p, GDesktopAppInfo *info) {
+    unsigned long nitems;
+    unsigned long *wins = noco_get_property32(p->dpy, p->root,
+        p->net_client_list, XA_WINDOW, 256, &nitems);
+    if (!wins) return None;
+
+    Window active = get_active_window(p);
+    Window first = None, after_active = None, newest = None, newest_here = None;
+    int seen_active = 0;
+
+    for (unsigned long i = 0; i < nitems; i++) {
+        Window w = wins[i];
+        if (!window_matches_app(p, w, info)) continue;
+
+        if (first == None) first = w;
+        if (seen_active && after_active == None) after_active = w;
+        if (w == active) seen_active = 1;
+        newest = w;
+        long desktop = window_desktop(p, w);
+        if (desktop < 0 || desktop == p->active_workspace) newest_here = w;
+    }
+    XFree(wins);
+
+    if (seen_active) return after_active != None ? after_active : first;
+    return newest_here != None ? newest_here : newest;
+}
+
+static void launch_pinned(GtkWidget *btn) {
     GAppInfo *info = g_object_get_data(G_OBJECT(btn), "pinned-app-info");
     if (!info) return;
     GError *err = NULL;
     g_app_info_launch(info, NULL, NULL, &err);
     if (err) g_error_free(err);
+}
+
+static void on_pinned_clicked(GtkButton *btn, gpointer data) {
+    Panel *p = (Panel *)data;
+    GDesktopAppInfo *info = g_object_get_data(G_OBJECT(btn), "pinned-app-info");
+    if (!info) return;
+
+    GdkModifierType state = 0;
+    gtk_get_current_event_state(&state);
+
+    Window w = (state & GDK_SHIFT_MASK) ? None : find_app_window(p, info);
+    if (w == None) {
+        launch_pinned(GTK_WIDGET(btn));
+    } else {
+        send_active_window_request(p, w);
+    }
+}
+
+/* A middle click always starts a new instance. */
+static gboolean on_pinned_released(GtkWidget *btn, GdkEventButton *event, gpointer data) {
+    (void)data;
+    if (event->button != GDK_BUTTON_MIDDLE) return FALSE;
+    launch_pinned(btn);
+    return TRUE;
 }
 
 static void refresh_pinned(Panel *p) {
@@ -319,6 +391,8 @@ static void refresh_pinned(Panel *p) {
 
         g_object_set_data_full(G_OBJECT(btn), "pinned-app-info", info, g_object_unref);
         g_signal_connect(btn, "clicked", G_CALLBACK(on_pinned_clicked), p);
+        g_signal_connect(btn, "button-release-event",
+            G_CALLBACK(on_pinned_released), p);
 
         gtk_box_pack_start(GTK_BOX(p->pinned_box), btn, FALSE, FALSE, 0);
     }
