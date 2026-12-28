@@ -53,7 +53,11 @@ To run `make lint` and `make test`: `shellcheck`, `Xvfb`, `xdotool`, `xwininfo` 
 
 This installs into `/usr/local`. `PREFIX` and `DESTDIR` are honored. The X session entry goes to `/usr/share/xsessions`; `XSESSIONSDIR` changes that. The manual pages go to `$PREFIX/share/man`; `MANDIR` changes that. `make uninstall` removes what was installed.
 
-`sudo ./install.sh` does the same, installs the default font (Roboto Mono) and icon theme (AdwaitaLegacy) if they are missing, and copies `config/noco.conf` to `~/.config/noco/noco.conf` of the invoking user. An existing file is saved as `noco.conf.bak.TIMESTAMP` and replaced. The font and icons come from distribution packages where there are some, and otherwise from checksum-verified downloads from GitHub. `sudo scripts/install-assets.sh` installs only those two.
+`sudo ./install.sh` (or `doas ./install.sh`) does the same, builds the default font (Roboto Mono) and icon theme (AdwaitaLegacy) from source if they are missing, and copies `config/noco.conf` to `~/.config/noco/noco.conf` of the invoking user. An existing file is saved as `noco.conf.bak.TIMESTAMP` and replaced. The build output is removed afterwards.
+
+Building the font and icons needs `python3` with venv and pip, `curl`, `wget` or `ftp`, and `gtk-update-icon-cache`. `fontmake`, `meson` and `ninja` are used if installed, and are otherwise fetched with pip into a temporary directory. The sources are downloaded from GitHub and verified by checksum. `sudo scripts/install-assets.sh` installs only the font and icons.
+
+On the BSDs, GNU make (`gmake`) is needed.
 
 ## Running
 

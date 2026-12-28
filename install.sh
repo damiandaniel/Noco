@@ -8,17 +8,30 @@ PREFIX="${PREFIX:-/usr/local}"
 
 # When started through sudo, compile as the invoking user and write the
 # configuration to that user's home. $HOME may point at root's home.
-if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
-    RUN_AS="sudo -u $SUDO_USER"
-    TARGET_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+INVOKER="${SUDO_USER:-${DOAS_USER:-}}"
+if [ "$(id -u)" -eq 0 ] && [ -n "$INVOKER" ]; then
+    if [ -n "${SUDO_USER:-}" ]; then
+        RUN_AS="sudo -u $INVOKER"
+    else
+        RUN_AS="doas -u $INVOKER"
+    fi
+    TARGET_HOME="$(getent passwd "$INVOKER" | cut -d: -f6)"
 else
     RUN_AS=""
     TARGET_HOME="$HOME"
 fi
 
-$RUN_AS make clean
-$RUN_AS make
-make install PREFIX="$PREFIX"
+# The Makefiles need GNU make, which the BSDs call gmake.
+if command -v gmake >/dev/null 2>&1; then
+    MAKE="gmake"
+else
+    MAKE="make"
+fi
+
+$RUN_AS $MAKE clean
+$RUN_AS $MAKE
+$MAKE install PREFIX="$PREFIX"
+$RUN_AS $MAKE clean
 
 # Noco runs without them, so a failure here does not stop the installation.
 PREFIX="$PREFIX" ./scripts/install-assets.sh ||

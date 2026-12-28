@@ -29,17 +29,17 @@ all:
 clean:
 	@for dir in $(COMPONENTS) showcase; do $(MAKE) -C $$dir clean; done
 
+# Only options that both GNU and BSD install have.
 install: all
-	install -Dm755 wm/noco-wm $(DESTDIR)$(BINDIR)/noco-wm
-	install -Dm755 panel/noco-panel $(DESTDIR)$(BINDIR)/noco-panel
-	install -Dm755 launcher/noco-launcher $(DESTDIR)$(BINDIR)/noco-launcher
-	install -Dm755 notifyd/noco-notifyd $(DESTDIR)$(BINDIR)/noco-notifyd
-	install -Dm755 screenshot/noco-screenshot $(DESTDIR)$(BINDIR)/noco-screenshot
-	install -Dm755 session/noco-session $(DESTDIR)$(BINDIR)/noco-session
-	install -Dm644 screenshot/noco-screenshot.desktop $(DESTDIR)$(APPLICATIONSDIR)/noco-screenshot.desktop
-	install -Dm644 session/noco.desktop $(DESTDIR)$(XSESSIONSDIR)/noco.desktop
-	for page in $(MAN1); do install -Dm644 man/$$page $(DESTDIR)$(MANDIR)/man1/$$page || exit 1; done
-	install -Dm644 man/noco.conf.5 $(DESTDIR)$(MANDIR)/man5/noco.conf.5
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(APPLICATIONSDIR) $(DESTDIR)$(XSESSIONSDIR) \
+		$(DESTDIR)$(MANDIR)/man1 $(DESTDIR)$(MANDIR)/man5
+	install -m755 wm/noco-wm panel/noco-panel launcher/noco-launcher \
+		notifyd/noco-notifyd screenshot/noco-screenshot session/noco-session \
+		$(DESTDIR)$(BINDIR)/
+	install -m644 screenshot/noco-screenshot.desktop $(DESTDIR)$(APPLICATIONSDIR)/
+	install -m644 session/noco.desktop $(DESTDIR)$(XSESSIONSDIR)/
+	for page in $(MAN1); do install -m644 man/$$page $(DESTDIR)$(MANDIR)/man1/ || exit 1; done
+	install -m644 man/noco.conf.5 $(DESTDIR)$(MANDIR)/man5/
 
 uninstall:
 	rm -f $(addprefix $(DESTDIR)$(BINDIR)/,$(PROGRAMS) noco-session)

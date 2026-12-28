@@ -4,11 +4,12 @@
 
 ### Added
 
-- `install.sh` installs Roboto Mono and AdwaitaLegacy if they are missing.
+- `install.sh` builds Roboto Mono and AdwaitaLegacy from source and installs them if they are missing.
 - `font` and `icon_theme` options in `[theme]`. The defaults are Roboto Mono and AdwaitaLegacy. If the icon theme is not installed, the system's theme is used.
 
 ### Changed
 
+- `install.sh` and `make install` no longer depend on GNU-only commands other than GNU make, and `install.sh` removes the build output.
 - Long window titles are cut off before the title bar buttons and at the edge of the task switcher cards.
 - Clicking a pinned application switches to its window if it has one, and goes through its windows on repeated clicks. Middle-click or Shift-click starts a new instance.
 
