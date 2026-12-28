@@ -38,6 +38,7 @@ typedef struct {
     int power_armed;
     guint power_reset_source;
     gboolean closing;
+    gboolean menu_open;
 
     /* Which apps are visible is decided by a filter over rows that are
      * built once, instead of rebuilding the list on every keystroke. */
@@ -206,6 +207,7 @@ static gboolean on_apps_list_button_press(GtkWidget *widget, GdkEventButton *eve
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
     g_signal_connect(menu, "deactivate", G_CALLBACK(on_pin_menu_deactivate), l);
     gtk_widget_show_all(menu);
+    l->menu_open = TRUE;
     gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
     return TRUE;
 }
@@ -372,7 +374,7 @@ static gboolean on_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer d
     (void)widget;
     (void)event;
     Launcher *l = (Launcher *)data;
-    if (l->closing) return FALSE;
+    if (l->closing || l->menu_open) return FALSE;
     l->closing = TRUE;
     gtk_main_quit();
     return FALSE;
@@ -427,6 +429,7 @@ static gboolean regrab_after_menu(gpointer data) {
 
 static void on_pin_menu_deactivate(GtkMenuShell *menu, gpointer data) {
     (void)menu;
+    ((Launcher *)data)->menu_open = FALSE;
     g_idle_add(regrab_after_menu, data);
 }
 

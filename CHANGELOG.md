@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- Right-clicking an application in the menu no longer closes the menu, so applications can be pinned.
 - `noco-notifyd` no longer crashes when it shows a notification.
 
 ## 0.1.1 - 2026-12-07
