@@ -53,7 +53,7 @@ To run `make lint` and `make test`: `shellcheck`, `Xvfb`, `xdotool`, `xwininfo` 
 
 This installs into `/usr/local`. `PREFIX` and `DESTDIR` are honored. The X session entry goes to `/usr/share/xsessions`; `XSESSIONSDIR` changes that. The manual pages go to `$PREFIX/share/man`; `MANDIR` changes that. `make uninstall` removes what was installed.
 
-`sudo ./install.sh` does the same and also copies `config/noco.conf` to `~/.config/noco/noco.conf` of the invoking user. An existing file is saved as `noco.conf.bak.TIMESTAMP` and replaced.
+`sudo ./install.sh` does the same, installs the default font (Roboto Mono) and icon theme (AdwaitaLegacy) if they are missing, and copies `config/noco.conf` to `~/.config/noco/noco.conf` of the invoking user. An existing file is saved as `noco.conf.bak.TIMESTAMP` and replaced. The font and icons come from distribution packages where there are some, and otherwise from checksum-verified downloads from GitHub. `sudo scripts/install-assets.sh` installs only those two.
 
 ## Running
 

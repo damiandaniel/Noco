@@ -4,6 +4,7 @@
 
 ### Added
 
+- `install.sh` installs Roboto Mono and AdwaitaLegacy if they are missing.
 - `font` and `icon_theme` options in `[theme]`. The defaults are Roboto Mono and AdwaitaLegacy. If the icon theme is not installed, the system's theme is used.
 
 ### Changed

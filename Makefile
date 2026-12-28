@@ -47,10 +47,13 @@ uninstall:
 	rm -f $(DESTDIR)$(XSESSIONSDIR)/noco.desktop
 	rm -f $(addprefix $(DESTDIR)$(MANDIR)/man1/,$(MAN1))
 	rm -f $(DESTDIR)$(MANDIR)/man5/noco.conf.5
+	rm -rf $(DESTDIR)$(PREFIX)/share/fonts/noco
+	if [ -f $(DESTDIR)$(PREFIX)/share/icons/AdwaitaLegacy/.installed-by-noco ]; then \
+		rm -rf $(DESTDIR)$(PREFIX)/share/icons/AdwaitaLegacy; fi
 
 # Needs shellcheck.
 lint:
-	shellcheck install.sh session/noco-session tests/wm.sh
+	shellcheck install.sh scripts/install-assets.sh session/noco-session tests/wm.sh
 	@$(MAKE) clean
 	CFLAGS=-Werror $(MAKE) all
 	@$(MAKE) clean

@@ -20,6 +20,10 @@ $RUN_AS make clean
 $RUN_AS make
 make install PREFIX="$PREFIX"
 
+# Noco runs without them, so a failure here does not stop the installation.
+PREFIX="$PREFIX" ./scripts/install-assets.sh ||
+    echo "Noco will use another font or icon theme. To try again: sudo scripts/install-assets.sh"
+
 CONF_DIR="$TARGET_HOME/.config/noco"
 $RUN_AS mkdir -p "$CONF_DIR"
 if [ -f "$CONF_DIR/noco.conf" ]; then
